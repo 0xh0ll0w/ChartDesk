@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChartDesk self-test</title>
+<style>
+  :root{ --bg:#131722; --panel:#1e222d; --text:#d1d4dc; --dim:#9598a1; --up:#26a69a; --down:#ef5350; color-scheme:dark; }
+  body{ margin:0; background:var(--bg); color:var(--text); font:13px/1.5 -apple-system,"Segoe UI",system-ui,Roboto,sans-serif; }
+  main{ max-width:900px; margin:0 auto; padding:24px 16px; }
+  h1{ font-size:18px; margin:0 0 4px; }
+  p.sub{ color:var(--dim); margin:0 0 16px; }
+  #summary{ font-size:16px; font-weight:700; padding:10px 14px; border-radius:8px; background:var(--panel); margin-bottom:14px; font-variant-numeric:tabular-nums; }
+  #summary.pass{ color:var(--up); } #summary.fail{ color:var(--down); }
+  table{ width:100%; border-collapse:collapse; }
+  td{ padding:5px 8px; border-bottom:1px solid #2a2e39; vertical-align:top; }
+  td.st{ width:48px; font-weight:700; } .ok{ color:var(--up); } .bad{ color:var(--down); }
+  td.file{ color:var(--dim); width:160px; white-space:nowrap; }
+  .err{ color:var(--down); font-family:ui-monospace,Consolas,monospace; font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ChartDesk self-test</h1>
+  <p class="sub">Pure-logic assertions from <code>tests/all.js</code>. The same suites run under Node with <code>node tests/run.mjs</code>.</p>
+  <div id="summary">Running…</div>
+  <table><tbody id="rows"></tbody></table>
+</main>
+<script type="module" src="indicators.page.js"></script>
+</body>
+</html>

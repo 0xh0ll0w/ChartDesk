@@ -1,0 +1,32 @@
+How to start ChartDesk on a Mac
+===============================
+
+Once per Mac: install Python 3.9 or newer from https://www.python.org/downloads/macos/
+(the "macOS 64-bit universal2 installer"). When it has finished, open
+Applications > Python 3.x and double-click "Install Certificates.command" once.
+
+Then start ChartDesk:
+
+1. Open Terminal (press Cmd+Space, type Terminal, press Return).
+2. Type   sh   (with a space after it). Do not press Return yet.
+3. Drag the starter file "Start ChartDesk (Mac).command" from this folder into the window
+   and press Return.
+   (If macOS asks whether Terminal may use your Downloads or Documents folder, click Allow.)
+
+This works however the folder got to this Mac (Google Drive, email, USB, AirDrop).
+
+ChartDesk opens in its own Chrome or Edge window (in your usual browser when neither is
+installed). Terminal says when you can close it.
+
+Why not just double-click it? A Mac only runs a downloaded file with a double-click when it
+still carries its "runnable" mark, and Google Drive, email and Windows often remove that
+mark. Started once as above, the file puts its mark back, so a double-click may work next
+time (the first double-click: right-click it, choose Open, then Open again).
+
+Easiest from then on: in ChartDesk, click "Get the desktop app" (the screen-with-an-arrow
+button at the right of the top bar) > "Add to Applications". That makes a ChartDesk app on
+this Mac, in your Applications folder and on the Desktop. Afterwards just double-click it,
+or press Cmd+Space, type ChartDesk and press Return. (Once it is there, the button leaves the
+top bar; Settings > About > "Get the desktop app" opens the same dialog, to remove it again.)
+
+To stop ChartDesk: Settings (the gear) > About > Stop ChartDesk.

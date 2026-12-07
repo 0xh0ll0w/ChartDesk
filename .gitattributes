@@ -1,0 +1,16 @@
+*.bat text eol=crlf
+*.vbs text eol=crlf
+launch/README.txt text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf
+offline.html text eol=lf
+sw.js text eol=lf
+*.js text eol=lf
+icons/chartdesk.svg text eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+vendor/*.txt text eol=lf
+vendor/*.d.ts text eol=lf
+"How to start on Mac.txt" text eol=lf
+LICENSE.txt text eol=lf

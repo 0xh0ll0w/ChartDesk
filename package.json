@@ -1,0 +1,7 @@
+{
+  "name": "chartdesk",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "description": "No dependencies and no build step. This file only tells Node that js/ and tests/ are ES modules (node tests/run.mjs)."
+}
