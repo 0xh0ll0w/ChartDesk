@@ -15,8 +15,7 @@
 # and is git-ignored with the rest of userdata/. ChartDesk works with no key at all.
 #
 # PROVIDERS is the registry (mirrored by the settings UI, which renders what GET /api/keys says).
-# No keyed market-data provider is shipped: none could be checked against its current
-# documentation from here; add one as another entry with a `test` method on KeyStore.
+# The authorized FRED route can use the saved key and fall back to the public CSV.
 import collections
 import json
 import os
@@ -57,8 +56,8 @@ PROVIDERS = (
           "hint": "Your user or group id (digits, groups start with -), or @channelname"},
      )},
     {"id": "fred", "name": "FRED (St. Louis Fed)",
-     "unlocks": "Optional official API key for macro data. Without it ChartDesk uses FRED's free "
-                "CSV download, which needs no key.",
+     "unlocks": "Use the official FRED API for charts and the Macro panel. ChartDesk uses the public "
+                "CSV when no key is set or the API is unavailable.",
      "help": "https://fred.stlouisfed.org/docs/api/api_key.html",
      "helpText": "Free: sign in at FRED and request an API key.",
      "optional": True, "test": "one small series request (DGS10, 1 observation)",

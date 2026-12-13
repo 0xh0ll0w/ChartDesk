@@ -63,12 +63,13 @@ class Response:
         self.headers = headers or {}
 
 
-_CRUMB_PARAM = re.compile(r"(crumb=)[^&\s)'\"]*", re.I)
+_PRIVATE_PARAM = re.compile(r"((?:crumb|api_key)=)[^&\s)'\"]*", re.I)
+_API_KEY_QUERY = re.compile(r"[?&]api_key=", re.I)
 
 
 def scrub(text, limit=200):
-    """An error text safe to log or return: no crumb parameter, bounded length."""
-    return _CRUMB_PARAM.sub(r"\1<hidden>", str(text))[:limit]
+    """Hide crumbs and provider keys before truncating an upstream error."""
+    return _PRIVATE_PARAM.sub(r"\1<hidden>", str(text))[:limit]
 
 
 def describe(exc):
@@ -103,7 +104,8 @@ class RequestsClient:
         t0 = time.monotonic()
 
         def send():
-            return self.session.get(url, headers=headers, timeout=(CONNECT_TIMEOUT, timeout or self.timeout))
+            return self.session.get(url, headers=headers, timeout=(CONNECT_TIMEOUT, timeout or self.timeout),
+                                    allow_redirects=not _API_KEY_QUERY.search(url))
         try:
             try:
                 r = send()
@@ -120,6 +122,14 @@ class RequestsClient:
         return len(self.session.cookies)
 
 
+class ProviderRedirects(urllib.request.HTTPRedirectHandler):
+    """Keep API-key requests at the configured endpoint, including connection tests."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if _API_KEY_QUERY.search(req.full_url):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class UrllibClient:
     name = "urllib"
 
@@ -128,7 +138,7 @@ class UrllibClient:
         self.jar = http.cookiejar.CookieJar()
         # HTTPCookieProcessor runs before HTTPErrorProcessor, so cookies set on a 404
         # (fc.yahoo.com answers 404 and sets the session cookie) are kept too.
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), ProviderRedirects())
 
     def get(self, url, accept="application/json", timeout=None, ua=None):
         req = urllib.request.Request(url, headers={

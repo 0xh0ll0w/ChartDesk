@@ -1,6 +1,6 @@
 # /api/* routes (plan section 4.2, item 8): strict parameter validation, the upstream URL each
 # route asks for, its cache TTL, and the reductions (/api/summary flattens Yahoo's {raw, fmt}
-# values, /api/insights keeps only the fields in plan 3.1, /api/fred turns FRED's CSV into
+# values, /api/insights keeps only the fields in plan 3.1, /api/fred turns CSV or API data into
 # [{date, value}]). Everything else is passed through as Yahoo sent it, after checking it is JSON.
 #
 # Every routed answer carries X-CD-Cache (hit | miss | stale) and X-CD-Age (seconds), and
@@ -9,6 +9,7 @@
 # Validation errors are 400 JSON {"error": "bad_request", "detail": ...}; an unknown route is
 # 404 JSON {"error": "unknown_route"}; a crumb route without a crumb is 503
 # {"error": "crumb_unavailable"} (unless a cached copy can be served stale).
+import datetime
 import json
 import math
 import os
@@ -44,6 +45,7 @@ TTL_SCREENER = 60
 TTL_TRENDING = 300
 TTL_SIMILAR = 24 * 3600
 TTL_FRED = 6 * 3600
+FRED_CSV_TIMEOUT = 16.0   # a full public daily series can take longer than Yahoo's 8 s
 # SPARK: item 8 kept 15 s while the spark close was the watchlist price (polled every 30 s). Since
 # item 13 the prices come from /api/quote and spark draws the sparklines only (every 5 min), so
 # the plan's 60 s. Without a crumb the watchlist falls back to spark prices, which are then up to
@@ -288,38 +290,78 @@ def reduce_insights(symbol):
     return run
 
 
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+def fred_row(day, raw):
+    """One observation. A missing value is distinct from zero and from a broken response."""
+    if not isinstance(day, str) or len(day) != 10 or datetime.date.fromisoformat(day).isoformat() != day:
+        raise ValueError("bad FRED date")
+    if raw is None or raw in ("", "."):
+        value = None
+    else:
+        if isinstance(raw, bool):
+            raise ValueError("bad FRED value")
+        value = float(raw)
+        if not math.isfinite(value):
+            raise ValueError("bad FRED value")
+    return {"date": day, "value": value}
 
 
-def parse_fred_csv(body):
+def fred_body(rows):
+    # A header-only response, or a truncated series with no usable values,
+    # must never replace six hours of valid cached observations.
+    if not any(r["value"] is not None for r in rows):
+        raise ValueError("no observations")
+    if any(r["date"] <= rows[i - 1]["date"] for i, r in enumerate(rows) if i):
+        raise ValueError("unordered observations")
+    return json.dumps(rows, separators=(",", ":")).encode("utf-8")
+
+
+def parse_fred_csv(body, series=None):
     """FRED fredgraph.csv (header `observation_date,<ID>` or `DATE,<ID>`) -> [{date, value}];
     a missing value ('.' or empty) is null."""
     text = body.decode("utf-8-sig", "replace") if isinstance(body, bytes) else body
     lines = text.splitlines()
     head = [h.strip().lower() for h in (lines[0].split(",") if lines else [])]
-    if len(head) < 2 or head[0] not in ("date", "observation_date"):
+    if len(head) != 2 or head[0] not in ("date", "observation_date") or (series and head[1] != series.lower()):
         raise ValueError("not a FRED CSV")
     out = []
     for line in lines[1:]:
-        parts = line.split(",")
-        if len(parts) < 2 or not _DATE.match(parts[0].strip()):
+        if not line.strip():
             continue
-        try:
-            value = float(parts[1].strip())
-            if not math.isfinite(value):
-                value = None
-        except ValueError:
-            value = None
-        out.append({"date": parts[0].strip(), "value": value})
+        day, value = line.split(",")
+        out.append(fred_row(day.strip(), value.strip()))
     return out
 
 
-def reduce_fred(body):
-    return json.dumps(parse_fred_csv(body)).encode("utf-8")
+def fred_api_body(body):
+    data = json.loads(body)
+    rows = data["observations"]
+    if not isinstance(rows, list) or data.get("count", len(rows)) != len(rows):
+        raise ValueError("incomplete observations")
+    return fred_body([fred_row(r["date"], r["value"]) for r in rows])
 
 
-def json_checked(body):
-    json.loads(body)        # raises ValueError for an HTML error page or a truncated body
+def json_checked(body, route):
+    """Reject unusable market data before it can replace a valid cached answer."""
+    def invalid(value):
+        raise ValueError("non-finite JSON number")
+
+    data = json.loads(body, parse_constant=invalid)
+    if not isinstance(data, dict):
+        raise ValueError("expected a market data object")
+    if route in ("quote", "chart"):
+        container = data.get("chart" if route == "chart" else "quoteResponse")
+        if not isinstance(container, dict) or not isinstance(container.get("result"), list):
+            raise ValueError("missing market data result")
+        rows = container["result"]
+        if not all(isinstance(r, dict) for r in rows) or (route == "chart" and not rows):
+            raise ValueError("bad market data result")
+    if route == "spark":
+        if isinstance(data.get("spark"), dict):
+            rows = data["spark"].get("result")
+            if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+                raise ValueError("bad spark result")
+        elif not any(isinstance(r, dict) and isinstance(r.get("close"), list) for r in data.values()):
+            raise ValueError("missing spark series")
     return body
 
 
@@ -614,7 +656,7 @@ def r_fred(qs, now):
         raise BadRequest("id: a FRED series id such as DGS10")
     # FRED stalls a browser User-Agent until the read times out (upstream.TOOL_UA): send a plain one
     return Plan("fred", "fred", f"graph/fredgraph.csv?id={sid}", TTL_FRED,
-                accept="text/csv,*/*", reduce=reduce_fred, ua=TOOL_UA)
+                accept="text/csv,*/*", reduce=lambda b: fred_body(parse_fred_csv(b, sid)), ua=TOOL_UA)
 
 
 ROUTES = {"chart": r_chart, "quote": r_quote, "spark": r_spark, "summary": r_summary,
@@ -680,16 +722,18 @@ class App:
         self.last_upstream_ms = None
         self.upstream_calls = 0
         self._count_lock = threading.Lock()
+        # Across all local tabs, at most one extra worker for batched sparklines.
+        self._spark_worker = threading.BoundedSemaphore(1)
 
     def vlog(self, line):
         if self.verbose:
             self._print(line)
 
     # -- upstream --
-    def _get(self, url, accept, note=None, ua=None):
+    def _get(self, url, accept, note=None, ua=None, timeout=None):
         t0, sent = time.perf_counter(), self.offset.now()
         try:
-            r = self.client.get(url, accept=accept, ua=ua)
+            r = self.client.get(url, accept=accept, ua=ua, timeout=timeout)
             if url.startswith(self.bases["yahoo"]):
                 self.offset.note(r.headers, sent)
             return r
@@ -722,14 +766,15 @@ class App:
         t0 = time.perf_counter()
         try:
             r = (self._get_with_crumb(url, plan.accept, note) if plan.crumb
-                 else self._get(url, plan.accept, note, plan.ua))
+                 else self._get(url, plan.accept, note, plan.ua,
+                                timeout=FRED_CSV_TIMEOUT if plan.base == "fred" else None))
         except UpstreamError as e:
             note.update(status=e.status, ms=round((time.perf_counter() - t0) * 1000))
             raise
         note.update(status=r.status, ms=round((time.perf_counter() - t0) * 1000))
         if 200 <= r.status < 300:
             try:
-                body = plan.reduce(r.body) if plan.reduce else json_checked(r.body)
+                body = plan.reduce(r.body) if plan.reduce else json_checked(r.body, plan.route)
             except NewsTimedOut:
                 if plan.fallback is None:
                     raise
@@ -757,8 +802,56 @@ class App:
             body = error_body("upstream_error", f"{source} answered with an error")
         return r.status, body
 
+    def _spark_parts(self, plans):
+        """Overlap independent requests without changing chunk keys or result order.
+
+        The handler works too. Contending tabs use their own handler, so no pool
+        can queue up behind a blocked request or delay desktop shutdown.
+        """
+        jobs = iter(enumerate(plans))
+        parts = [None] * len(plans)
+        errors = []
+        lock = threading.Lock()
+        stop = threading.Event()
+
+        def work():
+            while not stop.is_set():
+                with lock:
+                    job = next(jobs, None)
+                if job is None:
+                    return
+                i, plan = job
+                try:
+                    result = parts[i] = self.serve(plan)
+                except Exception as exc:
+                    # A worker error must not look like a successful partial list.
+                    with lock:
+                        errors.append(exc)
+                    stop.set()
+                    return
+                if is_failure(result.status):
+                    stop.set()   # combine_spark will report the failure
+
+        if not self._spark_worker.acquire(blocking=False):
+            work()
+        else:
+            try:
+                worker = threading.Thread(target=work, name="spark-batch", daemon=True)
+                worker.start()
+                try:
+                    work()
+                finally:
+                    worker.join()
+            finally:
+                self._spark_worker.release()
+        if errors:
+            raise errors[0]
+        return [part for part in parts if part is not None]
+
     def serve(self, plan):
         if isinstance(plan, Multi):
+            if plan.combine is combine_spark:
+                return combine_spark(self._spark_parts(plan.plans))
             return plan.combine([self.serve(p) for p in plan.plans])
         url = self.bases[plan.base] + plan.path
         note = {}
@@ -772,8 +865,40 @@ class App:
             self.vlog(f"[no call]  {plan.route:<10} {note.get('status')}          {served.cache:<5} {plan.path}")
         return served
 
+    def serve_fred(self, plan, authorized):
+        """Only unlocked app requests can use the stored key. Keep credentials out of
+        Plans, logs, cache keys, exceptions and response bodies, including provider errors."""
+        keys = self.store.keys if authorized and self.store else None
+        try:
+            key = (keys.secrets("fred") or {}).get("apiKey") if keys else None
+        except (OSError, ValueError, TypeError, AttributeError):
+            key = None
+        if not key:
+            return self.serve(plan), "csv"
+        sid = urllib.parse.parse_qs(urllib.parse.urlsplit(plan.path).query)["id"][0]
+
+        def load():
+            query = urllib.parse.urlencode({"series_id": sid, "file_type": "json", "sort_order": "asc",
+                                           "limit": 100000, "api_key": key})
+            try:
+                r = self._get(keys.bases["fred"] + "fred/series/observations?" + query,
+                              "application/json", ua=TOOL_UA, timeout=7)
+                if r.status == 200:
+                    return 200, fred_api_body(r.body)
+            except (UpstreamError, ValueError, TypeError, AttributeError, KeyError, OverflowError):
+                pass
+            raise UpstreamError("FRED API unavailable")
+
+        api = self.cache.fetch(("fred-api", sid), plan.ttl, load)
+        if api.status == 200 and api.cache != "stale":
+            return api, "api"
+        public = self.serve(plan)
+        if api.status == 200 and (public.status != 200 or (public.cache == "stale" and api.age < public.age)):
+            return api, "api"
+        return public, "csv-fallback"
+
     # -- HTTP entry points --
-    def handle(self, route, qs):
+    def handle(self, route, qs, *, allow_fred_key=False):
         """GET /api/<route>?<qs> -> (status, body bytes, extra headers)."""
         if route == "health":
             return 200, json.dumps(self.health(qs)).encode("utf-8"), {}
@@ -784,8 +909,13 @@ class App:
             plan = fn(qs, self.clock())
         except BadRequest as e:
             return 400, error_body("bad_request", str(e)), {}
-        s = self.serve(plan)
+        if route == "fred":
+            s, source = self.serve_fred(plan, allow_fred_key)
+        else:
+            s = self.serve(plan)
         headers = {"X-CD-Cache": s.cache, "X-CD-Age": str(int(s.age))}
+        if route == "fred":
+            headers["X-CD-FRED"] = source
         off = self.offset.seconds()
         if off is not None:
             headers["X-CD-Clock"] = f"{off:.2f}"

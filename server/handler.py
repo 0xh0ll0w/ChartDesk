@@ -407,7 +407,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not _ROUTE.fullmatch(route):
             return self.send_bytes(404, b'{"error": "unknown_route"}', JSON_CT, {"Cache-Control": "no-store"})
         try:
-            status, body, headers = self.app.handle(route, parts.query)
+            if route == "fred":
+                allowed = (state_change_allowed(self.headers, self.port)
+                           and access.token_ok(self.headers, self.app.token))
+                status, body, headers = self.app.handle(route, parts.query, allow_fred_key=allowed)
+            else:
+                status, body, headers = self.app.handle(route, parts.query)
         except Exception:  # noqa: BLE001 - answer, never drop the connection silently
             traceback.print_exc(file=sys.stderr)
             status, body, headers = 500, b'{"error": "internal_error"}', {}
@@ -420,17 +425,40 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         store = getattr(self.app, "store", None)
         if store is None:
             return False
-        data = os.path.normcase(os.path.realpath(store.dir))
-        real = os.path.normcase(os.path.realpath(fs_path))
-        return real == data or real.startswith(data.rstrip(os.sep) + os.sep)
+        # On macOS normcase is a no-op even on case-insensitive volumes. Compare
+        # directory identity so aliases and Unicode spellings follow the filesystem.
+        data = os.path.realpath(store.dir)
+        real = os.path.realpath(fs_path)
+        if real == data or real.startswith(data.rstrip(os.sep) + os.sep):
+            return True
+        try:
+            target = os.stat(data)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
+        while real:
+            try:
+                if os.path.samestat(target, os.stat(real)):
+                    return True
+            except FileNotFoundError:
+                pass
+            except OSError:
+                return True
+            parent = os.path.dirname(real)
+            if parent == real:
+                break
+            real = parent
+        return False
+
+    def public_file(self, path):
+        return static_file_allowed(path, self.directory) and not self.in_data_folder(path)
 
     def send_head(self):
-        if not (static_path_allowed(self.path)
-                and static_file_allowed(self.translate_path(self.path), self.directory)
-                and not self.in_data_folder(self.translate_path(self.path))):
+        path = self.translate_path(self.path)
+        if not static_path_allowed(self.path) or not self.public_file(path):
             self.not_found()
             return None
-        path = self.translate_path(self.path)
         if os.path.isdir(path):
             parts = urllib.parse.urlsplit(self.path)
             if not parts.path.endswith("/"):
@@ -438,7 +466,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "Location": urllib.parse.urlunsplit(("", "", parts.path + "/", parts.query, ""))})
                 return None
             index = os.path.join(path, "index.html")
-            if not os.path.isfile(index):
+            if not self.public_file(index) or not os.path.isfile(index):
                 self.not_found()            # no directory listings
                 return None
             path = index
@@ -525,6 +553,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 class ChartDeskServer(http.server.ThreadingHTTPServer):
     daemon_threads = True
+    # Several tabs can reconnect together on startup. Older Python versions
+    # accept just five pending connections before the OS can refuse the rest.
+    request_queue_size = max(64, http.server.ThreadingHTTPServer.request_queue_size)
     # On Windows SO_REUSEADDR lets a second server bind the same port and steal connections.
     allow_reuse_address = os.name != "nt"
 

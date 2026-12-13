@@ -54,6 +54,7 @@
 # an app, a link or a file of the same name that ChartDesk did not make is never touched.
 import base64
 import json
+import ntpath
 import os
 import plistlib
 import posixpath
@@ -147,9 +148,9 @@ def wsh_quote(arg):
 def windows_spec(root, opts, system_root=None):
     """What ChartDesk.lnk holds: TargetPath, Arguments, WorkingDirectory, IconLocation, Description."""
     sysroot = system_root or os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
-    vbs = os.path.join(root, "launch", "ChartDesk.vbs")
-    ico = os.path.join(root, "icons", "chartdesk.ico")
-    return {"target": os.path.join(sysroot, "System32", "wscript.exe"),
+    vbs = ntpath.join(root, "launch", "ChartDesk.vbs")
+    ico = ntpath.join(root, "icons", "chartdesk.ico")
+    return {"target": ntpath.join(sysroot, "System32", "wscript.exe"),
             "arguments": " ".join(wsh_quote(a) for a in [vbs, *opts]),
             "workingDirectory": root,
             "icon": ico + ",0", "iconPath": ico, "iconIndex": 0,
