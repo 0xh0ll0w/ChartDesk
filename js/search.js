@@ -5,7 +5,10 @@ import { pickQuote } from "./api-routes.js";
 import { createSymbolSearch, SEARCH_DEBOUNCE_MS, TYPE_LABEL } from "./symbol-search.js";   // item 40
 import { escapeHtml } from "./format.js";
 import { setSymbol } from "./loader.js";
-import { addToWatch, isWatchMember, refreshWatchlist } from "./watchlist.js";
+import { addToWatch, isWatchMember, refreshWatchlist, wlData } from "./watchlist.js";
+import { state } from "./state.js";
+import { barStore } from "./bar-cache.js";
+import { localSymbols } from "./local-search.js";
 import { looksLikeList, parseTickers, searchConfirms, bulkReport, seedKind } from "./watchlists-model.js";   // item 32
 import { SYMBOL_RE } from "./userdata.js";
 import { mountEmptyState } from "./empty-state.js";
@@ -48,6 +51,7 @@ let addSection = null;
      lands (its top result; with no match, or the search failing, the typed text as a symbol).
      Typing on, clearing the box or closing the search forgets it. */
 let shownQuery = null, askedQuery = null, enterFor = null;
+let revision = 0, inventory = null;
 const search = createSymbolSearch("search");
 export const isSearchOpen = () => $("#modalWrap").classList.contains("open");
 export function openSearch(mode, prefill, { section = null, select = false, typed = false } = {}){
@@ -69,6 +73,7 @@ export function openSearch(mode, prefill, { section = null, select = false, type
 /** Stop any pending or in-flight search so its response can never render (closed modal, empty box,
     newer text); an Enter waiting for it is forgotten with it. */
 function cancelSearch(){
+  revision++;
   search.cancel();
   askedQuery = null; enterFor = null;
 }
@@ -76,6 +81,8 @@ function cancelSearch(){
     on the next open must not pick or repaint the previous query's rows. */
 export function closeSearch(){
   cancelSearch();
+  inventory = null;
+  searchHint("");
   cancelAnnounce("search");
   searchResults = []; searchSel = 0; shownQuery = null;
   const wrap = $("#modalWrap");
@@ -125,10 +132,47 @@ function showNoMatches(q, failed){
 }
 /** Search for the text in the box, after the debounce (the input event; any argument is ignored). */
 export function runSearch(){ startSearch(SEARCH_DEBOUNCE_MS); }
+function searchHint(text){
+  const hint = $("#searchLocal");
+  if(hint){ hint.textContent = text; hint.hidden = !text; }
+}
+/** Empty queries show the current list. Only the explicit @ search reads
+    the cache. Neither path calls the remote symbol search. */
+function showLocal(q, entries){
+  const query = q.slice(1).trim();
+  searchResults = localSymbols(query,state.watch,sym => wlData[sym]?.name,entries,q ? 30 : 8);
+  searchSel = q ? 0 : -1;
+  shownQuery = q; askedQuery = null;
+  const title = !q ? "Watchlist · Type @ to search your list and saved history" :
+    entries == null ? "Watchlist only · Saved history unavailable" : "On this device · Opening a chart refreshes its data";
+  searchHint(title);
+  if(searchResults.length){
+    renderResults();
+    if(q) speakResults(false);
+  }else{
+    $("#results").innerHTML = ""; paintCombo();
+    const box = $("#resEmpty");
+    box.style.display = "block";
+    box.textContent = q ? "No local matches. Remove @ to search the market." : "Type a ticker, a company name or FRED: followed by a series ID.";
+    announceSoon("search",box.textContent,500);
+  }
+  if(enterFor === q){ enterFor = null; pickEnter(); }
+}
 function startSearch(delay){
   cancelSearch();
+  searchHint("");
   const q = $("#searchInput").value.trim();
-  if(!q){ searchResults = []; shownQuery = null; $("#results").innerHTML=""; $("#resEmpty").style.display="none"; return; }
+  searchResults = []; shownQuery = null; searchSel = 0;
+  $("#results").innerHTML=""; $("#resEmpty").style.display="none"; paintCombo();
+  if(!q){ if(searchMode === "set") showLocal("",[]); return; }
+  if(searchMode === "set" && q.startsWith("@")){
+    const token = revision;
+    askedQuery = q;
+    searchHint("Looking in the watchlist and saved history…");
+    inventory ??= Promise.resolve(barStore()?.inventory?.()).catch(()=>null);
+    inventory.then(entries => { if(token === revision && isSearchOpen()) showLocal(q,entries); });
+    return;
+  }
   // item 32: several tickers typed or pasted into the add box are one result: "Add 3 symbols"
   // (each is checked through the search when it is picked); no request now
   if(searchMode === "add" && looksLikeList(q)){
@@ -196,7 +240,7 @@ function renderResults(){
   if(searchResults.length) $("#resEmpty").style.display = "none";
   else showNoMatches(shownQuery ?? "", false);
   searchResults.forEach((r,i)=>{
-    const b = document.createElement("button"); b.className = "res" + (i===searchSel?" sel":"");
+    const b = document.createElement("button"); b.className = "res" + (r.local ? " res-local" : "") + (i===searchSel?" sel":"");
     // item 46: an option of the results listbox (the input keeps focus: aria-activedescendant)
     b.type = "button"; b.id = "res-" + i; b.tabIndex = -1;
     b.setAttribute("role", "option"); b.setAttribute("aria-selected", i === searchSel ? "true" : "false");
@@ -332,7 +376,10 @@ export function onSearchKey(e){
     // keypress would then press that button and open the search again
     e.preventDefault?.();
     const q = $("#searchInput").value.trim();
-    if(!q) return;
+    if(!q){
+      if(shownQuery === "" && searchSel >= 0 && searchResults[searchSel]?.local) pickResult(searchSel);
+      return;
+    }
     if(shownQuery === q) return pickEnter();
     if(askedQuery !== q) startSearch(0);                    // still in the debounce: ask now
     enterFor = q;

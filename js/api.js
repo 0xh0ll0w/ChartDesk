@@ -23,6 +23,7 @@ import { parseFred, isFred, isQuoteless } from "./userdata.js";           // ite
 import { createFredStore, fredAnswer } from "./fred-model.js";
 import { noteClock } from "./clock.js";                                  // item 38 fix round 1
 import { fredDisk } from "./bar-cache.js";                               // item 27
+import { storeHeaders } from "./access.js";
 
 export const isHttp = location.protocol.startsWith("http");
 
@@ -33,7 +34,13 @@ const listeners = new Set();
 export function onFeedChange(fn){ listeners.add(fn); return () => listeners.delete(fn); }
 const changed = () => { for(const fn of listeners){ try{ fn(); }catch(e){} } };
 
-const source = createSource({ fetchImpl: (url, init) => fetch(url, init), onAnswer: get => noteClock(get("X-CD-Clock")) });
+// Only the same-origin macro route needs permission to use an optional stored key.
+// The FRED key itself never travels to the browser on this route.
+const source = createSource({
+  fetchImpl: (url, init) => fetch(url, url.startsWith("/api/fred?")
+    ? { ...init, headers: { ...storeHeaders }, redirect: "error" } : init),
+  onAnswer: get => noteClock(get("X-CD-Clock")),
+});
 /* Item 20: a request with `parts` (a ratio view: its two legs) runs each part through the source
    (each de-duplicated and cached on the server as an ordinary chart request) under the caller's
    one signal, and `combine` makes one answer of them; a channel sees it as one request.
@@ -41,7 +48,7 @@ const source = createSource({ fetchImpl: (url, init) => fetch(url, init), onAnsw
    Macro tab and the chart ask the server once for the same series. */
 // item 27: the series' rows are kept on disk too (js/bar-cache.js), so the Macro tab paints before the network
 const fredStore = createFredStore({ request: (id, signal) => source.request(fredReq(id), signal), disk: fredDisk });
-const run = (req, signal) => req.fred ? fredStore.get(req.fred, signal)
+const run = (req, signal) => req.fred ? fredStore.get(req.fred, signal, {allowStale:req.allowStale})
   : req.parts ? Promise.all(req.parts.map(p => run(p, signal))).then(req.combine)
   : source.request(req, signal);
 const requester = createRequester(run);
@@ -50,7 +57,7 @@ const requester = createRequester(run);
     (fredAnswer); anything else the ordinary chart route. */
 function chartRequest(view){
   const f = parseFred(view?.symbol);
-  if(f) return { parts: [{ fred: f.id }], combine: ([a]) => fredAnswer(a, { ...view, symbol: f.symbol }) };
+  if(f) return { parts: [{ fred:f.id, allowStale:true }], combine: ([a]) => fredAnswer(a, { ...view, symbol: f.symbol }) };
   const r = parseRatio(view?.symbol);
   if(!r) return chartReq(view);
   return { parts: [chartReq({ ...view, symbol: r.num }), chartReq({ ...view, symbol: r.den })],
@@ -152,7 +159,7 @@ export const fetchScreener = (id, count, opts) => call(screenerReq(id, count), o
 export const fetchTrending = (count, opts) => call(trendingReq(count), opts);
 
 /** Item 25: a FRED series: {data: rows ({date, value | null}, ascending; shared, never to be changed), cache, age, source,
-    at (ms: when FRED sent it)}; no key, /api only, no request while it is held (6 h). */
+    at (ms: when FRED sent it)}. The local server handles any optional key. Fresh data is held for 6 h. */
 export const fetchFred = (id, opts) => call({ fred: id }, opts);
 /** Is `id` held (asked less than 6 h ago)? / What is kept of it, held or not: {rows, at, fresh} | null. */
 export const fredHeld = id => fredStore.fresh(id);

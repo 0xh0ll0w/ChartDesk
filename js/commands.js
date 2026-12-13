@@ -24,6 +24,7 @@ import { openIndicatorSettings } from "./ind-settings.js";
 import { scaleModeNow, setScaleMode, setScaleInvert, setScaleLock, SCALE_MODES } from "./scale.js";
 import { saveChartImage, copyChartImage } from "./screenshot.js";
 import { exportCsv, copyTsv } from "./export.js";                       // item 27
+import { openExplorer } from "./explorer.js";
 import { stepWatchSymbol, watchReadOnly } from "./watchlist.js";
 import { selectList } from "./watchlists.js";
 import { toggleWatchTable, isWatchTableOpen } from "./watch-table.js";
@@ -244,6 +245,7 @@ function registerPalette(){
   const C = (id, group, label, run, more = {}) => registerCommand({ id, group, label, run, order: 200, ...more });
   C("chart.focus", "Chart", "Focus the chart", () => { showChartView(); activeColumn()?.focus?.(); }, { keywords: "keyboard" });
   C("search.open", "Symbol", "Change symbol", () => openSearch("set"), { keywords: "open ticker" });
+  C("search.local", "Symbol", "Search watchlist and saved symbols", () => openSearch("set","@"), { keywords:"local cache offline ticker find recently viewed" });
   C("watch.add", "Symbol", "Add a symbol to the watchlist", () => openSearch("add"), { when: () => !watchReadOnly() });
   C("compare.add", "Chart", "Compare with a symbol", () => openSearch("compare"), { keywords: "overlay ratio" });
   C("compare.clear", "Chart", "Remove every compare symbol", () => clearCompares(), { when: () => cm().compares.length > 0 });
@@ -252,6 +254,9 @@ function registerPalette(){
   C("image.layout", "Chart", "Save an image of the whole layout", () => { saveLayoutImage(); }, { keywords: "screenshot png picture layout grid charts",
     when: () => cellsShown() > 1 });
   // item 27: the bars and the indicators shown as a table (no keys of their own)
+  C("data.explore", "Data", "Open data explorer", () => openExplorer(), { keywords: "inspect prices history date range indicators table ohlc csv tsv json" });
+  C("data.history", "Data", "Browse saved history", () => openExplorer("cache"), { keywords: "cache offline saved prices local FRED series" });
+  C("data.file", "Data", "Open a local CSV or TSV", () => openExplorer("file"), { keywords:"plot table data explorer history file import" });
   C("export.csvView", "Data", "Export CSV: bars in view", () => exportCsv("view"), { keywords: "download spreadsheet excel csv data table ohlc" });
   C("export.csvAll", "Data", "Export CSV: all loaded bars", () => exportCsv("all"), { keywords: "download spreadsheet excel csv data table ohlc history" });
   C("export.tsvView", "Data", "Copy as TSV: bars in view", () => { copyTsv("view"); }, { keywords: "clipboard spreadsheet paste excel sheets data table" });
@@ -267,7 +272,7 @@ function registerPalette(){
   C("note.journal", "Notes", "Search the journal", () => { setPref("notesScope", "journal"); selectTab("notes"); requestAnimationFrame(() => $("#ntQ")?.focus?.()); }, { keywords: "notes find" });
   C("tx.new", "Portfolio", "Add a transaction", () => openTxDialog(), { keywords: "buy sell portfolio" });
   C("privacy", "Portfolio", "Hide personal data on the chart", () => setPref("privacy", !pref("privacy")), { checked: () => pref("privacy"), keywords: "eye privacy" });
-  C("wl.table", "View", "Watchlist as a table or heatmap", toggleWatchTable, { checked: isWatchTableOpen });
+  C("wl.table", "View", "Watchlist screener · table and heatmap", toggleWatchTable, { checked: isWatchTableOpen });
   C("strip", "View", "Market strip", () => setPref("stripOn", !pref("stripOn")), { checked: () => pref("stripOn") });
   C("refresh", "Data", "Refresh now", refreshNow, { keywords: "update fetch reload" });
   C("desktop", "View", "Get the desktop app", openDesktopDialog, { when: () => desktopOffered().entry, keywords: "install shortcut" });

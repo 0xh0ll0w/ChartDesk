@@ -62,7 +62,9 @@ export function zoneFallback(sym){
     [{time: "YYYY-MM-DD" (exchange-local day), open, high, low, close, volume, ts}], oldest first,
     one per day (the later of two rows of a day), bars without a close left out. */
 export function dailyBars(entry, zone){
-  const ts = Array.isArray(entry?.timestamp) ? entry.timestamp : [], cl = Array.isArray(entry?.close) ? entry.close : [];
+  const ts = Array.isArray(entry?.timestamp) ? entry.timestamp : [];
+  const closes = entry?.close ?? entry?.indicators?.quote?.[0]?.close;
+  const cl = Array.isArray(closes) ? closes : [];
   const out = [];
   for(let i = 0; i < ts.length; i++){
     const t = ts[i], c = cl[i];
@@ -113,7 +115,7 @@ export function tableRow({ sym, row = null, quote = null, meta = null, summary =
     earn: cell(earn ? earn.ts : null, earn ? fmtDay(earn.ts, { zone: f.zone }) + (earn.est ? " est." : "") : DASH, "",
                earn ? `Next earnings ${fmtDay(earn.ts, { zone: f.zone, year: true })}${earn.est ? " (estimated date)" : ""}` : ""),
   };
-  return { sym, name: f.name || "", kind: f.kind, cells, hasHistory: !!b };
+  return { sym, name: f.name || row?.name || "", kind: f.kind, prec, cells, hasHistory: !!b };
 }
 /** The table's symbols in the order shown: sorted by `sort` ({key: a column id, dir}; null: the
     list's own order) on the rows' sort values. */

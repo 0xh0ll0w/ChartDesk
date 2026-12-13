@@ -103,12 +103,14 @@ export function dragSplit(start, idx, dy, { mainMin = PANE.mainMin, paneMin = PA
   return out;
 }
 
-/** The drawer's height in a column of height `avail`: the asked height (or DRAWER.defFrac of the
-    column when none was chosen), at least DRAWER.min and leaving DRAWER.top of the chart above it. */
-export function clampDrawerHeight(h, avail){
+/** Leave room below wrapped filters for actual rows on a narrow chart.
+    A height chosen by dragging always takes precedence over the suggested height. */
+export function clampDrawerHeight(h, avail, id = "", width = 0){
   const a = finite(avail) && avail > 0 ? avail : 0;
   const max = Math.max(DRAWER.min, a - DRAWER.top);
-  const want = finite(h) && h > 0 ? h : a * DRAWER.defFrac;
+  const rows = id === "wltable" || id === "explorer";
+  const suggested = rows ? (width > 0 && width <= 840 ? 460 : 350) : 0;
+  const want = finite(h) && h > 0 ? h : Math.max(suggested, a * DRAWER.defFrac);
   return Math.round(Math.min(max, Math.max(DRAWER.min, want)));
 }
 

@@ -1,6 +1,6 @@
 /* ---------------- item 25: the Macro tab ----------------
    One sidebar tab (sidebar.js registerSidebarTab, order 90) built from js/macro-model.js over FRED's series (item 8's
-   /api/fred, no key): the Treasury yield curve against a month and a year ago (a chart by maturity and its table),
+   /api/fred, optional key) showing the Treasury yield curve against a month and a year ago (a chart by maturity and its table),
    then the 10Y–2Y spread, the fed funds rate, CPI year over year and unemployment, each with its latest value, its
    date, its units and a small line chart (chart.js createCurveChart / createMacroChart). A series' button opens it on
    the main chart ("FRED:DGS10").
@@ -63,7 +63,7 @@ function ask(id, now){
   clearWake();
   const v = visit;
   fetchFred(id, { channel: "macro" }).then(a => {
-    if(!e.rows || a.at >= (e.at ?? 0)){ e.rows = a.data; e.at = a.at; }
+    if(!e.rows || a.at >= (e.at ?? 0)){ e.rows = a.data; e.at = a.at; e.source = a.source; }
     e.status = a.cache === "stale" ? "failed" : "ok";       // FRED did not answer the server: its old copy, asked again
   }).catch(err => {
     if(isAbortError(err)){ e.tried = null; return; }
@@ -206,7 +206,9 @@ function render(){
   for(const x of d.charts.values()) paintChart(x, chartModel(x.c, view.get(x.c.series), range()));
   const times = [...view.values()].map(e => e?.rows ? e.at : null).filter(t => t != null);
   const waiting = MACRO_IDS.some(id => stateOf(view.get(id)) === "loading");
-  setText(d.checked, waiting ? "Loading…" : times.length ? `Read ${clockAt(Math.min(...times), Date.now())}; kept 6 hours.` : "");
+  const sources = [...new Set([...view.values()].map(e => e.source).filter(s => s?.startsWith("FRED ")))];
+  const read = waiting ? "Loading…" : times.length ? `Read ${clockAt(Math.min(...times), Date.now())}. Kept for 6 hours.` : "";
+  setText(d.checked, [...sources, read].filter(Boolean).join(" · "));
 }
 function paintCurve(d, m){
   const s = d.cv;

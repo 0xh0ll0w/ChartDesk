@@ -101,7 +101,7 @@ export function createBarStore({ idb = typeof indexedDB !== "undefined" ? indexe
   }
 
   /* ---- writes: one at a time ---- */
-  const queue = [];                    // {key, incoming, resolve} | {touchOnly}
+  const queue = [];                    // chart, FRED, usage update or clear, in submission order
   let busy = false;
   function enqueue(job){
     if(job.key){
@@ -132,6 +132,8 @@ export function createBarStore({ idb = typeof indexedDB !== "undefined" ? indexe
   }
   /** One write: the record merged with what is stored, its symbol's row, and the eviction, in one transaction. */
   function run(job){
+    if(job.clear) return clearDisk();
+    if(job.fred) return writeFred(job.fred, job.incoming);
     if(job.touchOnly) return writeTouches();
     const { key, incoming } = job, info = parseDiskKey(key), t0 = now();
     return tx([STORE_BARS, STORE_SYMS], "readwrite", (t, set) => {
@@ -200,7 +202,11 @@ export function createBarStore({ idb = typeof indexedDB !== "undefined" ? indexe
       return rows.length ? { rows, at: raw.at ?? null } : null;
     }catch(e){ note(e); return null; }
   }
-  async function putFred(id, { rows, at }){
+  function putFred(id, incoming){
+    if(!id || !incoming) return Promise.resolve(false);
+    return new Promise(resolve => enqueue({ fred: id, incoming, resolve }));
+  }
+  async function writeFred(id, { rows, at }){
     if(failed || !Array.isArray(rows) || !rows.length) return false;
     const key = String(id).toUpperCase(), t0 = now();
     try{
@@ -219,6 +225,28 @@ export function createBarStore({ idb = typeof indexedDB !== "undefined" ? indexe
   }
 
   /* ---- the Settings rows ---- */
+  /** The data explorer reads the small symbol index, then fetches only the selected
+      chart. Avoid loading up to 200 MB of bar records just to populate a list. */
+  async function inventory(){
+    try{
+      return await tx([STORE_SYMS, STORE_FRED], "readonly", (t, set) => {
+        Promise.all([reqP(t.objectStore(STORE_SYMS).getAll()), reqP(t.objectStore(STORE_FRED).getAll())])
+          .then(([symbols, series]) => {
+            const entries = [];
+            for(const r of symbols || []){
+              for(const [key, bytes] of Object.entries(r.keys || {})){
+                entries.push({ key, ...parseDiskKey(key), bytes, usedAt: r.usedAt });
+              }
+            }
+            for(const f of series || []) if(f.format === FORMAT && f.rows?.n){
+              entries.push({ key: f.key, sym: "FRED:" + f.key, observations: true,
+                interval: "observations", bytes: f.rows.n * 32 + 128, usedAt: f.savedAt });
+            }
+            set(entries.sort((a, b) => b.usedAt - a.usedAt || a.key.localeCompare(b.key)));
+          }, () => set(null));
+      });
+    }catch(e){ note(e); return null; }
+  }
   /** {symbols, records, bytes, fred} or null (no cache). */
   async function size(){
     try{
@@ -233,8 +261,14 @@ export function createBarStore({ idb = typeof indexedDB !== "undefined" ? indexe
     }catch(e){ note(e); return null; }
   }
   /** Delete every record (Settings > Data > Clear cached history). */
-  async function clear(){
-    queue.length = 0; touched.clear();
+  function clear(){
+    // A superseded write still has one or more callers waiting for its result.
+    for(const job of queue.splice(0)) job.resolve?.(false);
+    touched.clear();
+    // Finish any write already in progress, including quota recovery, before deleting.
+    return new Promise(resolve => enqueue({ clear: true, resolve }));
+  }
+  async function clearDisk(){
     try{
       const ok = await tx([STORE_BARS, STORE_SYMS, STORE_FRED], "readwrite", (t, set) => {
         for(const s of [STORE_BARS, STORE_SYMS, STORE_FRED]) t.objectStore(s).clear();
@@ -248,7 +282,7 @@ export function createBarStore({ idb = typeof indexedDB !== "undefined" ? indexe
   async function idle(){ for(let i = 0; i < 400 && (busy || queue.length); i++) await new Promise(r => setTimeout(r, 5)); }
 
   return {
-    open, get, put, getFred, putFred, size, clear, idle,
+    open, get, put, getFred, putFred, inventory, size, clear, idle,
     /** True while the database is open (false: no IndexedDB, refused, blocked, or closed for another tab's upgrade). */
     available: () => !!db,
     state: () => ({ open: !!db, failed, blocked, queued: queue.length, busy }),

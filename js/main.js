@@ -16,6 +16,7 @@ import { createPageChart, activeChart, forEachChart, chartById } from "./chart-i
 import { initCells, cellsCrosshair, cellsRangeChanged, layoutsRemote } from "./cells.js";                  // item 39 part 2: layouts
 import { saveChartImage, copyChartImage } from "./screenshot.js";
 import { exportCsv, copyTsv } from "./export.js";                       // item 27
+import { openExplorer, toggleExplorer } from "./explorer.js";
 import { onCrosshair, renderLegend, initLegend, legendRangeChanged, setCanvasValues, legendRefresh } from "./legend.js";
 import { onChartClick, redrawDrawings, rebuildPriceLines, setTool, clearDrawings, observePaneSize,
          reobservePaneSize, registerOverlayLayer, requestRedraw, initDrawingEngine, deselectDrawings, clearDrawingHistory } from "./drawings.js";
@@ -266,6 +267,8 @@ async function boot(){
   document.addEventListener("fullscreenchange", ()=>{ $("#fsBtn").setAttribute("aria-pressed", document.fullscreenElement ? "true" : "false"); });
   $("#shotSave").addEventListener("click", ()=>{ closeMenus(); $("#shotBtn").focus(); saveChartImage(); });
   $("#shotCopy").addEventListener("click", ()=>{ closeMenus(); $("#shotBtn").focus(); copyChartImage(); });
+  $("#dataBtn")?.addEventListener("click", toggleExplorer);
+  $("#shotData")?.addEventListener("click", ()=>{ closeMenus(); $("#shotBtn").focus(); openExplorer(); });
   // item 27: the bars as a table: CSV downloaded (the image's path), TSV to the clipboard
   for(const [id, run] of [["#csvView", () => exportCsv("view")], ["#csvAll", () => exportCsv("all")],
                           ["#tsvView", () => copyTsv("view")], ["#tsvAll", () => copyTsv("all")]])

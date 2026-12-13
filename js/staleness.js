@@ -339,7 +339,7 @@ export function clockAt(t, now){
   const opt = { hour: "numeric", minute: "2-digit", second: "2-digit" };
   if(d.toDateString() === n.toDateString()) return d.toLocaleTimeString("en-US", opt);
   return d.toLocaleString("en-US", { month: "short", day: "numeric",
-    ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}), ...opt });
+    ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}), ...opt }).replace(" at ", ", ");
 }
 /** Item 49, for the pill: clockAt without seconds ("7:45 AM", "Nov 13, 4:00 PM"); "—" for null. */
 export function shortClockAt(t, now){
@@ -348,7 +348,7 @@ export function shortClockAt(t, now){
   const opt = { hour: "numeric", minute: "2-digit" };
   if(d.toDateString() === n.toDateString()) return d.toLocaleTimeString("en-US", opt);
   return d.toLocaleString("en-US", { month: "short", day: "numeric",
-    ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}), ...opt });
+    ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}), ...opt }).replace(" at ", ", ");
 }
 
 /** The feed stream with the latest recorded outcome (ok, failure or neutral), or null. */

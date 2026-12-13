@@ -48,14 +48,13 @@ export function prepareFreshDoc(doc, { fresh = false, guest = false, defaultWatc
     ("Skip, I'll do this later" is the primary button); the desktop app (item 53). */
 export const WELCOME_STEPS = Object.freeze([
   { id: "about", title: "Welcome to ChartDesk",
-    lines: ["ChartDesk is a charting app that runs on this computer: charts with indicators and drawings, watchlists, alerts, a portfolio and notes.",
-            "Market data comes from Yahoo Finance's free, unofficial feed: some exchanges are delayed, and the feed can change or stop without notice. A crypto pair's trades on the chart come from Coinbase's public feed.",
-            "Your watchlists, drawings, alerts and notes are saved in a data folder on this computer, not online.",
-            "ChartDesk is not financial advice and is not affiliated with Yahoo, Coinbase or TradingView."],
+    lines: ["ChartDesk runs on this computer and saves your workspace here. Pick a starting point or continue setup.",
+            "Yahoo Finance’s unofficial feed can be delayed or unavailable. Crypto trades come from Coinbase and macro series come from FRED.",
+            "ChartDesk is not financial advice and is independent of Yahoo, Coinbase and TradingView."],
     primary: "Next", secondary: null },
   { id: "keys", title: "Optional keys",
     lines: ["ChartDesk works without any keys. Keys you add stay in a file on this computer and are only sent to the service they belong to.",
-            "A Telegram bot lets alerts reach your phone; a FRED key is optional for the macro panel. You can add them any time in Settings > Keys & connections."],
+            "A Telegram bot can send alerts to your phone. A FRED key enables the API for macro charts and the dashboard. You can add either in Settings > Keys & connections."],
     primary: "Skip, I'll do this later", secondary: "Back" },
   { id: "desktop", title: "Get the desktop app",
     lines: ["ChartDesk can open in its own window like any other app, and starts its local server by itself."],

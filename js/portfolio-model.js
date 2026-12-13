@@ -687,38 +687,7 @@ export function positionReadout(pos, last, { fmt = (x, d) => x.toFixed(d), prec 
 }
 
 /* ---------------- CSV import ---------------- */
-/** The rows of a CSV text (comma, semicolon or tab, whichever the first lines use most; quoted
-    fields with "" inside; CRLF or LF; a BOM dropped): [[cell]]. */
-export function parseCsv(text){
-  let s = String(text ?? "");
-  if(s.charCodeAt(0) === 0xFEFF) s = s.slice(1);
-  const sample = s.split(/\r?\n/).filter(l => l.trim()).slice(0, 10).join("\n");
-  const count = ch => { let n = 0, q = false; for(const c of sample){ if(c === '"') q = !q; else if(!q && c === ch) n++; } return n; };
-  const delim = [",", ";", "\t"].map(ch => [ch, count(ch)]).sort((a, b) => b[1] - a[1])[0][0];
-  const rows = [];
-  let row = [], cell = "", q = false;
-  for(let i = 0; i < s.length; i++){
-    const c = s[i];
-    if(q){
-      if(c === '"'){ if(s[i + 1] === '"'){ cell += '"'; i++; } else q = false; }
-      else cell += c;
-      continue;
-    }
-    if(c === '"' && cell.trim() === ""){ q = true; cell = ""; continue; }
-    if(c === delim){ row.push(cell.trim()); cell = ""; continue; }
-    if(c === "\n" || c === "\r"){
-      if(c === "\r" && s[i + 1] === "\n") i++;
-      row.push(cell.trim()); cell = "";
-      if(row.some(x => x !== "")) rows.push(row);
-      row = [];
-      continue;
-    }
-    cell += c;
-  }
-  row.push(cell.trim());
-  if(row.some(x => x !== "")) rows.push(row);
-  return rows;
-}
+export { parseCsv } from "./csv.js";
 /** The fields a column can be mapped to (date, symbol, action, quantity and price are the plan's;
     amount, account and note are optional). */
 export const IMPORT_FIELDS = [

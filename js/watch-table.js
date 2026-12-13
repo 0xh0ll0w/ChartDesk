@@ -35,6 +35,7 @@ import { onListChange } from "./watchlists.js";
 import { showChartView } from "./layout.js";
 import { sidebarMode, setSidebarOpen } from "./sidebar.js";
 import { announceSoon } from "./announce.js";
+import { initBreadth, mountScreen } from "./screener.js";
 
 const K = s => String(s ?? "").toUpperCase();
 const ID = "wltable";
@@ -46,7 +47,7 @@ const trs = new Map();                  // SYM -> {tr, cells: {colId: td}, shown
 const tiles = new Map();                // SYM -> {el, shown}
 const hist = new Map();                 // SYM -> {at, bars}
 const tried = new Map();                // SYM -> when its history was last asked
-let inflight = false, retryTimer = null, frame = 0, unRow = null, heatRO = null;
+let inflight = false, retryTimer = null, frame = 0, unRow = null, unQuote = null, heatRO = null;
 let rowsNow = new Map();                // SYM -> tableRow of the last paint
 const memo = new Map();                 // SYM -> {key, row}: a row is computed again only when its inputs changed
 
@@ -76,13 +77,14 @@ export function openWatchTable(){
   showChartView();
   if(sidebarMode() === "overlay") setSidebarOpen(false, { save: false });
   api = openDrawer({ id: ID, title: title(), mount: mount, onClose: closed });
-  const b = $("#wlTableBtn");
-  if(b){ b.setAttribute("aria-expanded", "true"); b.setAttribute("aria-controls", "drawer"); }
+  for(const b of [$("#wlTableBtn"), $("#wlBreadth")]){
+    if(b){ b.setAttribute("aria-expanded", "true"); b.setAttribute("aria-controls", "drawer"); }
+  }
   const vb = els?.viewBtns;
   if(vb) (prefs().view === "heat" ? vb[1] : vb[0]).focus?.();    // keyboard users land in the drawer
   return api;
 }
-function title(){ const l = list(); return `${l?.name || "Watchlist"}: ${prefs().view === "heat" ? "heatmap" : "table"}`; }
+function title(){ return `${list()?.name || "Watchlist"} · Screener`; }
 function closed(){
   api = null; els = null;
   trs.clear(); tiles.clear(); rowsNow = new Map();
@@ -90,8 +92,9 @@ function closed(){
   frame = 0;
   clearTimeout(retryTimer); retryTimer = null;
   unRow?.(); unRow = null;
+  unQuote?.(); unQuote = null;
   heatRO?.disconnect?.(); heatRO = null;
-  const b = $("#wlTableBtn"); if(b) b.setAttribute("aria-expanded", "false");
+  for(const b of [$("#wlTableBtn"), $("#wlBreadth")]) b?.setAttribute("aria-expanded", "false");
 }
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; };
 function mount(body){
@@ -105,7 +108,10 @@ function mount(body){
   const per = seg("Colour by", HEAT_PERIODS.map(p => [p.id, p.label, p.id === "day" ? "Today's change" : `${p.label} price change`]), "wt-heatopt");
   const size = seg("Tile size", [["equal", "Equal", "Every tile the same size"], ["mcap", "By market cap", "Tiles sized by market cap (a symbol without one, such as a fund, an index, a future or a currency pair, at the median)"]], "wt-heatopt");
   const note = el("span", "wt-note"); note.setAttribute("role", "status");
-  bar.append(v.g, per.g, size.g, note);
+  bar.append(v.g);
+  const screen = mountScreen(bar, paintNow);
+  const info = el("div", "scr-info");
+  info.append(per.g, size.g, note);
   // the table
   const scroll = el("div", "wt-scroll"); scroll.tabIndex = 0;
   scroll.setAttribute("role", "region"); scroll.setAttribute("aria-label", "Watchlist table");
@@ -119,8 +125,10 @@ function mount(body){
   }
   thead.append(hr); table.append(cap, thead, tbody); scroll.append(table);
   const heat = el("div", "wt-heat"); heat.setAttribute("role", "region"); heat.setAttribute("aria-label", "Watchlist heatmap");
-  body.append(bar, scroll, heat);
-  els = { body, bar, note, scroll, table, cap, thead, tbody, heat, heads, viewBtns: v.bs, perBtns: per.bs, sizeBtns: size.bs, perG: per.g, sizeG: size.g };
+  const tools = el("div", "scr-tools");
+  tools.append(bar, info);
+  body.append(tools, screen.empty, scroll, heat);
+  els = { body, bar, note, scroll, table, cap, thead, tbody, heat, heads, screen, viewBtns: v.bs, perBtns: per.bs, sizeBtns: size.bs, perG: per.g, sizeG: size.g };
   for(const b of v.bs) b.addEventListener("click", () => { savePrefs({ view: b.dataset.id }); api?.setTitle(title()); paintNow(); });
   for(const b of per.bs) b.addEventListener("click", () => { savePrefs({ period: b.dataset.id }); paintNow(); });
   for(const b of size.bs) b.addEventListener("click", () => { savePrefs({ size: b.dataset.id }); paintNow(); });
@@ -129,7 +137,7 @@ function mount(body){
   tbody.addEventListener("click", open);
   heat.addEventListener("click", open);
   // what moves the figures: a quote stored, a row's figures (the header's for the chart symbol)
-  onQuotes(() => { if(isWatchTableOpen()) paintSoon(); }, "wltable");
+  unQuote = onQuotes(() => { if(isWatchTableOpen()) paintSoon(); }, "wltable");
   unRow = onRowFigures(() => { if(isWatchTableOpen()) paintSoon(); }, "wltable");
   if(typeof ResizeObserver === "function"){ heatRO = new ResizeObserver(() => { if(prefs().view === "heat" && prefs().size === "mcap") paintSoon(); }); heatRO.observe(heat); }
   paintNow();
@@ -144,7 +152,7 @@ async function ensureHistory(){
   const now = Date.now();
   const due = state.watch.filter(s => {
     const h = hist.get(s), t = tried.get(s) ?? -Infinity;
-    return (!h || now - h.at > HISTORY_MAX_AGE) && now - t >= HISTORY_RETRY_MS;
+    return (!h || h.stale || now - h.at > HISTORY_MAX_AGE) && now - t >= HISTORY_RETRY_MS;
   }).slice(0, 100);                                  // the route takes 100 symbols; the rest at the next look
   if(!due.length) return;
   for(const s of due) tried.set(s, now);
@@ -153,9 +161,17 @@ async function ensureHistory(){
   let failed = false;
   try{
     const ans = await fetchSpark(due, TABLE_HISTORY.range, TABLE_HISTORY.interval, { channel: "wltable" });
-    const d = ans.data || {}, at = Date.now();
+    const d = ans.data || {}, at = Date.now() - Math.max(0, ans.age || 0) * 1000;
     const entry = sym => d[sym] || (d.spark?.result || []).find(x => x.symbol === sym)?.response?.[0] || null;
-    for(const s of due){ const e = entry(s); if(e) hist.set(s, { at, bars: dailyBars(e, zoneOf(s)) }); }
+    failed = ans.cache === "stale";
+    for(const s of due){
+      const bars = dailyBars(entry(s), zoneOf(s));
+      if(!bars.length || hist.get(s)?.at > at){
+        if(hist.has(s)){ hist.get(s).stale = true; failed = true; }
+        continue;
+      }
+      hist.set(s, { at, bars, stale: ans.cache === "stale" });
+    }
   }catch(e){ failed = !isAbortError(e); }
   finally{ inflight = false; }
   if(!isWatchTableOpen()) return;
@@ -185,9 +201,9 @@ function computeRows(){
     const key = [row?.price, row?.chg, row?.prec, row?.priceAt, q?.regularMarketTime, q?.regularMarketPrice, q?.marketCap, q?.trailingPE,
                  chart ? chart.regularMarketTime : "", summary ? 1 : 0, h ? h.at : 0, Math.floor(now / 3600000)].join("|");
     const m = memo.get(sym);
-    if(m && m.key === key && m.summary === summary){ out.set(sym, m.row); continue; }
+    if(m && m.key === key && m.summary === summary && m.quote === q && m.hist === h){ out.set(sym, m.row); continue; }
     const r = tableRow({ sym, row, quote: q, meta: chart, summary, bars: h ? h.bars : null, now });
-    memo.set(sym, { key, row: r, summary });
+    memo.set(sym, { key, row: r, summary, quote: q, hist: h });
     out.set(sym, r);
   }
   for(const s of [...memo.keys()]) if(!out.has(s)) memo.delete(s);
@@ -198,12 +214,14 @@ function paintNow(){
   tableStats.paints++;
   const p = prefs();
   rowsNow = computeRows();
+  els.symbols = els.screen.update(state.watch, rowsNow, p.sort, list()?.id);
   // the bar: which view, the heatmap's choices
   const press = (bs, id) => { for(const b of bs){ const on = b.dataset.id === id; if(b.getAttribute("aria-pressed") !== String(on)) b.setAttribute("aria-pressed", String(on)); } };
   press(els.viewBtns, p.view); press(els.perBtns, p.period); press(els.sizeBtns, p.size);
   const heat = p.view === "heat";
-  if(els.scroll.hidden !== heat) els.scroll.hidden = heat;
-  if(els.heat.hidden !== !heat) els.heat.hidden = !heat;
+  const empty = !els.symbols.length;
+  if(els.scroll.hidden !== (heat || empty)) els.scroll.hidden = heat || empty;
+  if(els.heat.hidden !== (!heat || empty)) els.heat.hidden = !heat || empty;
   for(const g of [els.perG, els.sizeG]) if(g.hidden !== !heat) g.hidden = !heat;
   if(heat) paintHeat(p); else paintTable(p);
   paintNote();
@@ -211,15 +229,18 @@ function paintNow(){
 function paintNote(){
   if(!els) return;
   const noQuotes = watchPriceSource() === "spark";
-  const base = inflight ? "Loading the daily closes…" : els.failed ? "Couldn't load the daily closes (1W to 1Y, RSI): trying again in a minute." : "";
-  const t = [base, noQuotes ? "Quotes unavailable: P/E, yield, market cap and earnings need them." : "",
-             !base ? "1W to 1Y: price change from daily closes, dividends not included." : ""].filter(Boolean).join(" ");
+  const missing = state.watch.filter(s => !hist.get(s)?.bars.length).length;
+  const stale = state.watch.some(s => hist.get(s)?.stale);
+  const base = inflight ? "Loading daily closes…" : els.failed || stale ? "History may be stale. Retrying shortly."
+    : missing ? `Daily closes missing for ${missing} of ${state.watch.length}.` : "";
+  const t = [base, noQuotes ? "Quotes unavailable. Some figures may be missing." : "",
+             !base ? "1W–1Y exclude dividends." : ""].filter(Boolean).join(" ");
   if(els.note.textContent !== t) els.note.textContent = t;
 }
 function paintTable(p){
-  const want = new Set(state.watch);
+  const want = new Set(els.symbols);
   for(const [sym, x] of trs) if(!want.has(sym)){ x.tr.remove(); trs.delete(sym); }
-  for(const sym of state.watch){
+  for(const sym of els.symbols){
     let x = trs.get(sym);
     if(!x){
       const tr = el("tr"); tr.dataset.sym = sym;
@@ -238,6 +259,7 @@ function paintTable(p){
       trs.set(sym, x);
     }
     const r = rowsNow.get(sym);
+    x.tr.classList.toggle("selected", sym === state.symbol);
     for(const c of TABLE_COLUMNS){
       const cell = r.cells[c.id], td = x.cells[c.id];
       if(c.id === "sym"){
@@ -256,12 +278,12 @@ function paintTable(p){
     const v = p.sort && p.sort.key === id ? (p.sort.dir === "asc" ? "ascending" : "descending") : null;
     if(th.getAttribute("aria-sort") !== v){ if(v) th.setAttribute("aria-sort", v); else th.removeAttribute?.("aria-sort"); }
   }
-  const cap = `${list()?.name || "Watchlist"}, ${state.watch.length} symbols` + (p.sort ? `, sorted by ${TABLE_COLUMNS.find(c => c.id === p.sort.key).label} ${p.sort.dir === "asc" ? "ascending" : "descending"}` : "");
+  const cap = `${list()?.name || "Watchlist"}, ${els.symbols.length} symbols` + (p.sort ? `, sorted by ${TABLE_COLUMNS.find(c => c.id === p.sort.key).label} ${p.sort.dir === "asc" ? "ascending" : "descending"}` : "");
   if(els.cap.textContent !== cap) els.cap.textContent = cap;
 }
 /** Put the rows in the order of `sort` (keyed elements: only misplaced ones move). */
 function placeTable(sort){
-  const order = tableOrder(state.watch, rowsNow, sort);
+  const order = tableOrder(els.symbols, rowsNow, sort);
   let cursor = els.tbody.firstElementChild;
   for(const sym of order){
     const tr = trs.get(sym)?.tr; if(!tr) continue;
@@ -274,7 +296,7 @@ export function sortBy(key){
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const next = nextTableSort(prefs().sort, key);
   savePrefs({ sort: next });
-  if(els && prefs().view === "table"){ placeTable(next); paintNow(); }
+  if(els && prefs().view === "table") paintNow();
   const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
   tableStats.sorts++; tableStats.lastSortMs = t1 - t0;
   const col = TABLE_COLUMNS.find(c => c.id === key);
@@ -282,9 +304,9 @@ export function sortBy(key){
   return next;
 }
 function paintHeat(p){
-  const box = els.heat, want = new Set(state.watch);
+  const box = els.heat, want = new Set(els.symbols);
   for(const [sym, t] of tiles) if(!want.has(sym)){ t.el.remove(); tiles.delete(sym); }
-  for(const sym of state.watch){
+  for(const sym of els.symbols){
     let t = tiles.get(sym);
     if(!t){
       const b = el("button", "wt-tile"); b.type = "button"; b.dataset.open = sym;
@@ -293,6 +315,7 @@ function paintHeat(p){
       t = { el: b, c, shown: {} }; tiles.set(sym, t);
     }
     const m = heatTile(rowsNow.get(sym), p.period);
+    t.el.classList.toggle("selected", sym === state.symbol);
     if(t.shown.chg !== m.chg){ t.c.textContent = m.chg; t.shown.chg = m.chg; }
     if(t.el.dataset.dir !== m.dir) t.el.dataset.dir = m.dir;
     if(t.el.dataset.level !== String(m.level)) t.el.dataset.level = String(m.level);
@@ -303,7 +326,7 @@ function paintHeat(p){
   if(!mcap){
     // equal tiles: the list's order, laid out by the grid (every tile has room for both lines)
     let cursor = box.firstElementChild;
-    for(const sym of state.watch){ const e = tiles.get(sym).el; if(e === cursor) cursor = cursor.nextElementSibling; else box.insertBefore(e, cursor); }
+    for(const sym of els.symbols){ const e = tiles.get(sym).el; if(e === cursor) cursor = cursor.nextElementSibling; else box.insertBefore(e, cursor); }
     for(const t of tiles.values()){
       for(const k of ["left", "top", "width", "height"]) if(t.el.style[k]) t.el.style[k] = "";
       for(const c of ["small", "one", "symonly"]) t.el.classList.toggle(c, false);
@@ -311,8 +334,8 @@ function paintHeat(p){
     return;
   }
   const W = box.clientWidth, H = box.clientHeight;
-  const weights = tileWeights(state.watch, s => { const r = rowsNow.get(s); return r?.cells?.mcap?.v ?? null; });
-  const rects = squarify(state.watch.map(s => ({ key: s, w: weights.get(s) })), { x: 0, y: 0, w: W, h: H });
+  const weights = tileWeights(els.symbols, s => { const r = rowsNow.get(s); return r?.cells?.mcap?.v ?? null; });
+  const rects = squarify(els.symbols.map(s => ({ key: s, w: weights.get(s) })), { x: 0, y: 0, w: W, h: H });
   for(const r of rects){
     const e = tiles.get(r.key)?.el; if(!e) continue;
     const st = { left: Math.round(r.x) + "px", top: Math.round(r.y) + "px", width: Math.max(0, Math.round(r.x + r.w) - Math.round(r.x)) + "px",
@@ -332,7 +355,9 @@ function paintHeat(p){
 export function initWatchTable(){
   const b = $("#wlTableBtn");
   b?.addEventListener("click", toggleWatchTable);
+  const breadthChanged = initBreadth(toggleWatchTable);
   onListChange(() => {
+    breadthChanged();
     if(!isWatchTableOpen()) return;
     api?.setTitle(title());
     paintNow(); ensureHistory();

@@ -108,7 +108,13 @@ export function syncCovered(){
   // while it is open, the area and its panes are watched (each once: observing an element again would report it again
   // at the next frame, and that report would measure again, every frame)
   if(top < Infinity && typeof ResizeObserver === "function"){
-    if(!coverRO){ coverRO = new ResizeObserver(() => syncCovered()); coverRO.seen = new WeakSet(); }
+    if(!coverRO){
+      coverRO = new ResizeObserver(entries => {
+        if(cur && !drag && entries?.some(r => r.target === host)) measureHeight(state.drawerHeight);
+        syncCovered();
+      });
+      coverRO.seen = new WeakSet();
+    }
     for(const x of [host, ...host.querySelectorAll(".pane")]) if(!coverRO.seen.has(x)){ coverRO.seen.add(x); coverRO.observe(x); }
   } else if(coverRO){ coverRO.disconnect(); coverRO = null; }
   // fix round 1: and what is in it (watchContent); what this measure just wrote (inert, mark-under) is no change of it
@@ -138,13 +144,17 @@ function contentChanged(records){
   coverQueued = true;
   requestAnimationFrame(() => { coverQueued = false; if(cur) syncCovered(); });
 }
-/** The drawer's height: `h` px (null: the default), clamped to the column; saved unless `save` is false. */
-function setHeight(h, save = true){
-  const px = clampDrawerHeight(h, avail());
-  state.drawerHeight = h == null ? null : px;
+/** Recompute the displayed height on rotation without overwriting the user's choice. */
+function measureHeight(h){
+  const px = clampDrawerHeight(h, avail(), cur?.id, el.parentNode?.clientWidth);
   el.style.setProperty("--drawer-h", px + "px");
   el.querySelector(".drawer-grip").setAttribute("aria-valuenow", String(px));
   el.querySelector(".drawer-grip").setAttribute("aria-valuemax", String(Math.max(DRAWER.min, avail() - DRAWER.top)));
+  return px;
+}
+function setHeight(h, save = true){
+  const px = measureHeight(h);
+  state.drawerHeight = h == null ? null : px;
   syncCovered();                                    // (final audit A5)
   if(save) persist("view");
 }
@@ -162,7 +172,7 @@ export function openDrawer({ id, title = "", mount = null, onClose = null } = {}
   cur = rec;
   api.setTitle(title);
   el.dataset.drawer = id || "";
-  setHeight(state.drawerHeight, false);
+  measureHeight(state.drawerHeight);
   el.hidden = false;
   // fix round 1: a transition needs a style to start from, and an element just out of display:none
   // has none until the browser computes one (an animation-frame callback runs before that frame's

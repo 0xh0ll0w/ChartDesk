@@ -74,8 +74,8 @@ export function insightsReq(symbol){
 export function optionsReq(symbol, date = null){
   return { api: `options?symbol=${enc(symbol)}${date == null ? "" : `&date=${+date}`}`, yahoo: null };
 }
-/** Item 25: a FRED series' observations ([{date, value | null}]; the server turns FRED's public CSV into them and keeps
-    them 6 h; no key). /api only. An unknown id answers 404. */
+/** The server normalizes public CSV or optional keyed API data to [{date, value | null}]
+    and caches the result for six hours. An unknown id answers 404. */
 export function fredReq(id){
   return { api: `fred?id=${enc(id)}`, yahoo: null };
 }

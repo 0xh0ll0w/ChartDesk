@@ -110,7 +110,8 @@ function chartPlanFor(m, now){
 /** Item 25: what the pill says of a FRED series on the chart (null: another symbol's bars). */
 function datedFor(){
   const m = am(), f = m.meta && String(m.meta.symbol) === m.symbol ? m.meta.fred : null;
-  return f ? { chart: { text: `FRED · ${lastObs(f)}`, line: `FRED series, latest observation ${lastObs(f)}, kept 6 hours`,
+  const origin = f?.source?.startsWith("FRED ") ? f.source : "FRED series";
+  return f ? { chart: { text: `FRED · ${lastObs(f)}`, line: `${origin}, latest observation ${lastObs(f)}, kept 6 hours`,
                         say: `The chart shows a FRED series up to ${lastObs(f)}.` } } : {};
 }
 /* The watchlist's members, their sessions and cadences now: watchlist.js watchPlanNow (market.js

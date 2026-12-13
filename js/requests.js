@@ -125,7 +125,9 @@ export async function getJson(fetchImpl, url, timeout, outer, onAnswer = null){
     onAnswer?.(get);
     const ageRaw = get("X-CD-Age");
     const age = ageRaw != null && ageRaw !== "" && Number.isFinite(+ageRaw) ? +ageRaw : null;
-    return { data, cache: get("X-CD-Cache") || null, age };
+    const fred = get("X-CD-FRED");
+    return { data, cache: get("X-CD-Cache") || null, age,
+      ...(["api", "csv", "csv-fallback"].includes(fred) ? { fred } : {}) };
   }catch(e){
     if(outer?.aborted) throw abortError();                  // superseded: not a feed failure
     if(t.timedOut()){ const te = new Error(`timeout after ${timeout} ms`); te.timeout = true; throw te; }
@@ -207,7 +209,12 @@ function untilAbort(promise, signal){
 export function createSource(deps){
   const { fetchImpl, now = () => Date.now(), timeout = 12000, healthTimeout = 3000, reprobeMs = 15000, onAnswer = null } = deps;
   let mode = null, checkedAt = -Infinity, probing = null, info = null;
-  const dedupe = createDeduper((url, signal) => getJson(fetchImpl, url, timeout, signal, onAnswer));
+  // FRED can try the optional API followed by a large CSV. Yahoo retains its fast timeout.
+  const fredTimeout = deps.fredTimeout ?? deps.timeout ?? 35000;
+  const dedupe = createDeduper((url, signal) => getJson(fetchImpl, url,
+    url.startsWith(API_PREFIX + "fred?") ? fredTimeout : timeout, signal, onAnswer));
+  const resolved = (r, fallback) => ({ ...r, source: r.fred === "api" ? "FRED API"
+    : r.fred === "csv-fallback" ? "FRED CSV (API unavailable)" : r.fred === "csv" ? "FRED CSV" : fallback });
   function probe(){
     if(!probing){
       probing = getJson(fetchImpl, API_PREFIX + "health", healthTimeout, null)
@@ -222,7 +229,7 @@ export function createSource(deps){
     return untilAbort(probe(), signal);
   }
   async function viaProbe(req, signal){
-    if(req.api && await apiUp(signal)) return { ...(await dedupe.get(API_PREFIX + req.api, signal)), source: "local server" };
+    if(req.api && await apiUp(signal)) return resolved(await dedupe.get(API_PREFIX + req.api, signal), "local server");
     if(req.yahoo) return { ...(await dedupe.get(LOCAL_PREFIX + req.yahoo, signal)), source: "local proxy" };
     const e = new Error("needs ChartDesk server v2 (/api is not answering)");
     e.status = 503;
@@ -235,7 +242,7 @@ export function createSource(deps){
       // synchronously, inside the caller's own task. A load that follows its prefetch in one event
       // handler, which then drops that prefetch (focus moved on), must already be one of the
       // flight's callers, or the flight is abandoned and the load starts a second request.
-      if(req.api && mode === true) return dedupe.get(API_PREFIX + req.api, signal).then(r => ({ ...r, source: "local server" }));
+      if(req.api && mode === true) return dedupe.get(API_PREFIX + req.api, signal).then(r => resolved(r, "local server"));
       return viaProbe(req, signal);
     },
     /** The last /api/health answer ({ok, version, edition, crumb, ...}) or null. */

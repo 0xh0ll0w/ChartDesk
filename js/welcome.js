@@ -19,7 +19,8 @@ import { getDoc, commit, freshStart } from "./sync.js";
 import { serverInfo, serverHealth } from "./api.js";
 import { DEFAULT_WATCH } from "./state.js";
 import { registerSetting, closeSettings, isSettingsOpen, mountKeyCards } from "./settings.js";
-import { registerCommand } from "./shortcuts.js";
+import { registerCommand, runCommand } from "./shortcuts.js";
+import { openWatchTable } from "./watch-table.js";
 import { renderDesktopChoices } from "./desktop.js";
 import { isMoreOpen, closeMore } from "./layout.js";       // fix round 2: the More panel / view closes first
 import { WELCOME_SETTING, WELCOME_STEPS, welcomeState, welcomeDue, prepareFreshDoc, stepAfter, isGuest } from "./welcome-model.js";
@@ -132,6 +133,17 @@ function el(tag, attrs = {}, ...kids){
   return e;
 }
 
+function quickStart(){
+  const route = (label, description, open) =>
+    el("button", {type:"button", class:"wel-route", onclick:() => { closeWelcome(); open(); }},
+      el("span",{},el("strong",{},label),el("span",{},description)),
+      el("span",{"aria-hidden":"true"},"→"));
+  return el("div",{class:"wel-routes",role:"group","aria-label":"Start using ChartDesk"},
+    route("Find a symbol","Search by name, ticker or @ for a local match", () => runCommand("search.open")),
+    route("Screen your watchlist","Filter symbols and compare them in a heatmap",openWatchTable),
+    route("Explore data","Inspect chart values, saved history or a CSV file", () => runCommand("data.explore")));
+}
+
 function show(i){
   const hadFocus = $("#welWrap").contains(document.activeElement);
   step = i;
@@ -141,7 +153,10 @@ function show(i){
   dots.replaceChildren(...WELCOME_STEPS.map((x, j) => el("li", { class: j === i ? "on" : null, "aria-current": j === i ? "step" : null },
     el("span", { class: "sr-only" }, `Step ${j + 1} of ${WELCOME_STEPS.length}: `), x.title)));
   const kids = s.lines.map(t => el("p", {}, t));
-  if(s.id === "about") kids.push(el("p", { class: "wel-edition" }, guestEdition() ? "Guest edition." : ""));
+  if(s.id === "about"){
+    kids.splice(1,0,quickStart());
+    if(guestEdition()) kids.push(el("p", {class:"wel-edition"}, "Guest edition"));
+  }
   let extra = null;
   if(s.id === "keys") extra = el("div", { id: "welKeys", class: "wel-keys" });
   if(s.id === "desktop") extra = el("div", { id: "welDesktop", class: "wel-desktop" });

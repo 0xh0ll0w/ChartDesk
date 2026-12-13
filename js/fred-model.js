@@ -1,5 +1,5 @@
 /* ---------------- item 25: FRED series (pure: no DOM, no request of its own) ----------------
-   The St. Louis Fed's series through item 8's /api/fred (its public CSV, no key): an array of {date: "YYYY-MM-DD",
+   The St. Louis Fed's series through /api/fred (public CSV or optional API) as an array of {date: "YYYY-MM-DD",
    value: number | null} (null: FRED's "." for a day without a value).
    - A series is a chart symbol of its own, "FRED:DGS10" (userdata.js parseFred), as a ratio is (item 20): api.js
      asks for the series and fredAnswer() makes one chart answer of it (parsed bars and a meta of its own), so the
@@ -190,7 +190,8 @@ export function fredAnswer(ans, view){
     regularMarketChangePercent: !pct && prev && prev.value > 0 ? (last.value / prev.value - 1) * 100 : null,
     hasPrePostMarketData: false, range: view.range ?? null, dataGranularity: view.interval,
     // js/format.js quoteFigures, the legend, the header and the Details tab read this
-    fred: { id: f.id, title: fredTitle(f.id), units: fredUnits(f.id), freq, pct, date: last.date, prevDate: prev ? prev.date : null, first: rows[0].date },
+    fred: { id: f.id, title: fredTitle(f.id), units: fredUnits(f.id), freq, pct, date: last.date, prevDate: prev ? prev.date : null,
+            first: rows[0].date, ...(ans.source?.startsWith("FRED ") ? { source: ans.source } : {}) },
   };
   return { ...base, data: { chart: { result: [{ meta, parsed: bars, events: {} }], error: null } } };
 }
@@ -248,7 +249,7 @@ export function fredResults(q){
     has kept for nearly six hours is not asked again at once). A copy the server served stale (FRED did not answer it)
     is kept to be shown, never to be held: the next get() asks again.
       request(id, signal) -> {data, cache, age (s), source};  now() -> ms
-      get(id, signal) -> {data: rows, cache, age (s), source, at (ms: when FRED sent it)}
+      get(id, signal, {allowStale}) -> {data: rows, cache, age (s), source, at (ms: when FRED sent it)}
       peek(id) -> {rows, at, fresh} | null;  fresh(id): it is held
     Callers share the rows and must not change them.
     Item 27: `disk` = {get(id) -> Promise<{rows, at} | null>, put(id, {rows, at})} (js/bar-cache.js fredDisk): a series not
@@ -257,7 +258,8 @@ export function fredResults(q){
     written back. */
 export function createFredStore({ request, now = () => Date.now(), max = FRED_STORE_MAX, disk = null }){
   const kept = new Map();                  // ID -> {rows, at, from, until, source}; until = from: not held
-  const looked = new Set();                // item 27: the ids looked for on disk
+  const reading = new Map();              // share one disk read between the dashboard and a chart
+  let generation = 0;
   const K = id => String(id ?? "").toUpperCase();
   const isFresh = (e, t) => !!e && t >= e.from && t < e.until;      // (a clock set back: not held)
   function keep(id, e){
@@ -266,25 +268,46 @@ export function createFredStore({ request, now = () => Date.now(), max = FRED_ST
     return e;
   }
   const answer = (e, t, cache) => ({ data: e.rows, cache, age: Math.max(0, Math.round((t - e.at) / 1000)), source: e.source, at: e.at });
-  async function fromDisk(k){
-    if(!disk || disk.available?.() === false || kept.has(k) || looked.has(k)) return;
-    looked.add(k);
-    let d = null;
-    try{ d = await disk.get(k); }catch(e){ d = null; }
-    const rows = d ? cleanRows(d.rows) : null;
-    if(rows && rows.length && !kept.has(k)){ const t = now(); keep(k, { rows, at: fin(d.at) ? d.at : t, from: t, until: t, source: "disk" }); }
+  function fromDisk(k){
+    if(!disk || disk.available?.() === false || kept.has(k)) return;
+    if(reading.has(k)) return reading.get(k);
+    const gen = generation;
+    const read = Promise.resolve().then(() => disk.get(k)).then(d => {
+      if(!d || generation !== gen || kept.has(k)) return;
+      const rows = cleanRows(d.rows);
+      if(rows?.length){
+        const t = now();
+        keep(k, { rows, at:fin(d.at) ? d.at : t, from:t, until:t, source:"FRED saved copy" });
+      }
+    }).catch(() => {}).finally(() => { if(reading.get(k) === read) reading.delete(k); });
+    reading.set(k,read);
+    return read;
   }
   return {
-    async get(id, signal){
-      const k = K(id), t0 = now();
+    async get(id, signal, {allowStale = false} = {}){
+      const k = K(id), t0 = now(), gen = generation;
       if(signal?.aborted) throw abortError();
       if(isFresh(kept.get(k), t0)) return answer(keep(k, kept.get(k)), t0, "hit");
       if(disk && disk.available?.() !== false && !kept.has(k)) await fromDisk(k);   // (none in use: nothing awaited)
-      const e = kept.get(k);
-      const a = await request(k, signal), t = now();
-      const rows = cleanRows(a?.data);
-      if(!rows) throw new Error("FRED sent an answer ChartDesk cannot read");
+      if(signal?.aborted || gen !== generation) throw abortError();
+      let a, rows;
+      try{
+        a = await request(k, signal);
+        rows = cleanRows(a?.data);
+        if(!rows?.length) throw new Error("FRED sent an answer ChartDesk cannot read");
+      }catch(err){
+        if(signal?.aborted || gen !== generation) throw abortError();
+        const old = kept.get(k);
+        // The chart can use the underlying observations even when no rendered
+        // bars for this interval exist. Preserve explicit rejections and cancels.
+        const temporary = !err?.status || err.status >= 500 || [408,429].includes(err.status);
+        if(!allowStale || !old || !temporary || err?.name === "AbortError") throw err;
+        return answer(old, now(), "stale");
+      }
+      if(signal?.aborted || gen !== generation) throw abortError();
+      const t = now(), e = kept.get(k);
       const stale = a.cache === "stale", at = t - (fin(a.age) && a.age > 0 ? a.age * 1000 : 0);
+      if(isFresh(e,t) && (stale || e.at >= at)) return answer(e,t,"hit");
       // a stale copy never replaces a newer one
       if(stale) return answer(keep(k, e && e.at >= at ? { ...e, until: e.from } : { rows, at, from: t, until: t, source: a.source ?? null }), t, "stale");
       if(disk) try{ disk.put(k, { rows, at }); }catch(err){ /* the cache never breaks a load */ }
@@ -295,6 +318,6 @@ export function createFredStore({ request, now = () => Date.now(), max = FRED_ST
     peek(id){ const e = kept.get(K(id)); return e ? { rows: e.rows, at: e.at, fresh: isFresh(e, now()) } : null; },
     fresh(id){ return isFresh(kept.get(K(id)), now()); },
     size: () => kept.size,
-    clear(){ kept.clear(); looked.clear(); },
+    clear(){ generation++; kept.clear(); reading.clear(); },
   };
 }
