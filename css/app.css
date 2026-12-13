@@ -142,6 +142,15 @@ a{color:var(--accent-text)}
 #topbar[data-fit~="5"] .tb-sep{margin:0 1px}
 #topbar[data-fit~="6"] #qState #qStateTxt{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap}
 #topbar[data-fit~="6"] #qState{padding:0 5px; position:relative}
+/* Long names and quotes can outgrow the full desktop bar even at the last step. */
+@media (min-width:900px) and (max-width:1099.98px) and (not (pointer: coarse)){
+  #topbar[data-fit~="6"]{gap:2px; padding-inline:5px}
+  #topbar[data-fit~="6"] .tb-sep{display:none}
+  #topbar[data-fit~="6"] #symBtn{max-width:clamp(96px,calc(100vw - 804px),220px); padding-inline:5px}
+  #topbar[data-fit~="6"] .iv-btn{padding-inline:4px}
+  #topbar[data-fit~="6"] :is(#tbApp,#tbTools,#tbChart) .tb-btn{width:26px; padding:0; justify-content:center}
+  #topbar[data-fit~="6"] #tbChart #typeBtn{width:32px; gap:3px}
+}
 @keyframes flashUp{0%{background:var(--up-fill)}100%{background:transparent}}
 @keyframes flashDn{0%{background:var(--down-fill)}100%{background:transparent}}
 .flash-up{animation:flashUp .8s ease-out} .flash-dn{animation:flashDn .8s ease-out}
@@ -379,6 +388,9 @@ a{color:var(--accent-text)}
    separator's). The rows of the panes under a maximised pane are collapsed the same way (their hosts, 2 px each and
    covered, under the axis). Since then no covered host holds the axis (--axis-h above stays 0 on them). */
 .cd-stack tr[data-cd-collapsed]{visibility:collapse}
+/* WebKit distributes the collapsed rows' spare height over the visible panes
+   when the library table still fills the full stack. Let the cell heights win. */
+.cd-stack table:has(tr[data-cd-collapsed]){height:auto !important}
 .pane-split.under-axis{flex-basis:var(--split-h, 1px)}
 .pane-split.under-axis:not(:focus-visible)::before{top:1px; background:var(--chart-border)}
 :is(#chartCol,.cell)[data-max] > .pane-split{visibility:hidden}
@@ -584,7 +596,9 @@ a{color:var(--accent-text)}
    badge where a tab gives one, the collapse button at the bottom */
 #sideRail{width:40px; flex:none; display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 0;
   background:var(--surface-1); border-left:1px solid var(--border)}
-#sideTablist{display:flex; flex-direction:column; align-items:center; gap:2px}
+#sideTablist{display:flex; flex-direction:column; align-items:center; gap:2px; width:100%; min-height:0;
+  overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; overscroll-behavior:contain}
+#sideTablist .rail-tab,#sideToggle{flex:none}
 .rail-sp{flex:1}
 .rail-tab, .rail-btn{width:32px; height:32px; display:flex; align-items:center; justify-content:center; position:relative;
   border-radius:var(--radius-2); color:var(--text-2)}
@@ -1455,7 +1469,14 @@ textarea.nt-ta{min-height:46px; max-height:46vh; line-height:1.45; field-sizing:
 .rg-btn{height:24px; padding:0 8px; border-radius:var(--radius-1); color:var(--text-2); font-weight:600; font-size:12px; flex:none}
 .rg-btn:hover{color:var(--text); background:var(--hover)}
 .rg-btn.on{color:var(--accent-text); background:var(--selected)}
-#bottom .right{margin-left:auto; display:flex; align-items:center; gap:6px; white-space:nowrap; padding-left:10px}
+#bottom .right{margin-left:auto; display:flex; align-items:center; gap:6px; white-space:nowrap; padding-left:10px; min-width:0}
+#bottom #srcPill{min-width:64px}
+#srcTxt{overflow:hidden; text-overflow:ellipsis}
+#bottom #srcPill .dot,#bottom .sc-seg{flex:none}
+@media (min-width:700px) and (max-width:759.98px){
+  #bottom .right{gap:3px; padding-left:0}
+  #bottom .sc-sep{display:none}
+}
 .sc-btn{height:24px; padding:0 7px; font-size:11.5px; font-weight:600; color:var(--text-2); border-radius:var(--radius-1); flex:none;
   display:inline-flex; align-items:center; gap:4px}
 .sc-btn:hover{background:var(--hover); color:var(--text)}
@@ -1514,10 +1535,23 @@ textarea.nt-ta{min-height:46px; max-height:46vh; line-height:1.45; field-sizing:
   box-shadow:var(--shadow-2); overflow:hidden; display:flex; flex-direction:column; max-height:70vh}
 #modalHead{display:flex; align-items:center; gap:10px; padding:13px 16px; border-bottom:1px solid var(--border)}
 #modalHead .mag{color:var(--text-2); flex:none}
-#searchInput{flex:1; background:none; border:none; font-size:16px; font-weight:600; letter-spacing:.3px; border-radius:var(--radius-1)}
+#searchInput{flex:1; min-width:0; background:none; border:none; font-size:16px; font-weight:600; letter-spacing:.3px; border-radius:var(--radius-1)}
 #searchInput::placeholder{color:var(--text-2); font-weight:400}     /* item 46: text at 4.5:1 */
 #modalHint{font-size:10.5px; color:var(--text-2); white-space:nowrap}
 #results{overflow-y:auto; padding:6px; scrollbar-width:thin}
+#searchLocal{padding:10px 16px 4px; font-size:12px; color:var(--text-2); line-height:1.45}
+.res.res-local .rexch{display:none}
+.res.res-local .rtype{font-size:10.5px; font-weight:600; color:var(--accent-text); background:var(--selected); letter-spacing:0}
+.res.res-local.sel{background:var(--selected); box-shadow:inset 3px 0 var(--accent)}
+.res.res-local .rsym{min-width:68px; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+@media(max-width:500px){
+  #modalHint{display:none}
+  #results .res{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px}
+  #results .rsym{max-width:100%; text-overflow:ellipsis; white-space:nowrap; overflow:hidden}
+  #results .rname{grid-row:2; font-size:11.5px; min-width:0}
+  #results .rtype{grid-area:1 / 2; justify-self:end}
+  #results .rexch{grid-area:2 / 2; max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+}
 .res{display:flex; align-items:center; gap:10px; width:100%; padding:9px 10px; border-radius:var(--radius-2); text-align:left}
 .res:hover,.res.sel{background:var(--hover)}
 .res .rsym{font-weight:700; min-width:86px}
@@ -1687,7 +1721,14 @@ textarea.nt-ta{min-height:46px; max-height:46vh; line-height:1.45; field-sizing:
   box-shadow:var(--shadow-2); display:flex; flex-direction:column; max-height:calc(100vh - 96px); min-width:0}
 #welDlg [hidden]{display:none !important}
 #welBody > p{margin:8px 0; color:var(--text-2); font-size:12.5px; line-height:1.45}
-#welBody > p.wel-edition{color:var(--text); font-weight:600}
+#welBody > p.wel-edition{font-size:11px; font-weight:600}
+.wel-routes{display:grid; border:1px solid var(--border); border-radius:var(--radius-2); margin:12px 0; overflow:hidden}
+.wel-route{display:flex; gap:8px; align-items:center; justify-content:space-between; padding:10px 12px; text-align:left; border-radius:0;
+  background:var(--bg); color:var(--text-2); font-size:12px; line-height:1.4}
+.wel-route + .wel-route{border-top:1px solid var(--border)}
+.wel-route strong{display:block; font-size:13px; color:var(--text); margin-bottom:1px}
+.wel-route > span:last-child{color:var(--accent-text); font-size:17px}
+.wel-route:is(:hover,:focus-visible){background:var(--selected); outline-offset:-2px}
 .wel-steps{display:flex; gap:6px; list-style:none; margin:10px 0 2px; padding:0 16px; font-size:11px; color:var(--text-2)}
 .wel-steps li{flex:1; min-width:0; padding-top:5px; border-top:3px solid var(--border); overflow-wrap:anywhere}
 .wel-steps li.on{border-top-color:var(--accent); color:var(--text); font-weight:600}
@@ -1773,8 +1814,70 @@ textarea.nt-ta{min-height:46px; max-height:46vh; line-height:1.45; field-sizing:
 .drawer-head h2{flex:1; margin:0; font-size:13px; font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .drawer-body{flex:1; min-height:0; overflow:auto}
 /* ---------- item 32: the watchlist as a table or a heatmap (js/watch-table.js, in the drawer) ---------- */
-.drawer[data-drawer="wltable"] .drawer-body{display:flex; flex-direction:column; overflow:hidden}
-.wt-bar{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:6px 10px 6px 14px; border-bottom:1px solid var(--border)}
+#wlBreadth{display:flex; flex:none; align-items:center; position:relative; gap:10px; min-height:44px; border-radius:0;
+  padding:5px 12px 12px; font-size:11.5px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--text-2);
+  background:var(--surface-1); border-bottom:1px solid var(--border)}
+#wlBreadth:hover, #wlBreadth[aria-expanded="true"]{background:var(--hover)}
+#wlBreadth:focus-visible{outline-offset:-2px}
+.scr-title{margin-right:auto; color:var(--text)}
+.scr-up{color:var(--up-text)} .scr-down{color:var(--down-text)}
+.scr-open{font-size:16px; color:var(--accent-text); line-height:1}
+.scr-trend{position:absolute; left:12px; right:12px; bottom:8px; height:4px; border-radius:4px; overflow:hidden; background:var(--border-strong)}
+.scr-gain,.scr-loss{height:100%; position:absolute; top:0}
+.scr-gain{left:0; background:var(--up)} .scr-loss{right:0; background:var(--down)}
+@container wl (max-width:250px){#wlBreadth{gap:6px; padding-inline:8px}}
+.drawer[data-drawer="wltable"] .drawer-body{display:flex; flex-direction:column; overflow:auto; container-type:size}
+.scr-tools{flex:none; max-height:66%; overflow:auto; scrollbar-width:thin; border-bottom:1px solid var(--border)}
+.wt-bar,.scr-info,.scr-fields,.scr-actions,.scr-range{display:flex; align-items:center; gap:6px}
+.wt-bar,.scr-info{flex-wrap:wrap; gap:6px 12px; padding:8px 12px}
+.scr-info{padding-top:0}
+.scr-range{flex-basis:100%}
+.scr-actions{margin-left:auto}
+.scr-count{font-size:11.5px; color:var(--text-2); margin-right:5px}
+.scr-fields{flex:1 1 340px; min-width:0}
+.scr-btn,.scr-field{min-height:30px; background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-2);
+  color:var(--text); min-width:0; padding:4px 8px; font:inherit; font-size:12px}
+.scr-field::placeholder{color:var(--text-2); opacity:1}
+.scr-search{flex:1 1 10em; max-width:240px}
+.scr-field:is(select){cursor:pointer; max-width:155px}
+/* Native WebKit popups can force a 23 px select on touch screens. */
+select.scr-field,select.dx-column{
+  appearance:none; -webkit-appearance:none; cursor:pointer; padding-right:22px;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-repeat:no-repeat; background-size:4px 4px; background-position:right 12px center,right 8px center}
+.scr-range input{width:92px}
+.scr-btn{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; max-width:45%}
+.scr-fields .scr-btn{flex:none}
+.scr-btn:is(:hover,:focus-visible):enabled{background:var(--hover); border-color:var(--accent)}
+.scr-btn:disabled{cursor:default; color:var(--text-2)}
+.scr-clear{background:none; border-color:transparent; color:var(--accent-text)}
+.scr-tools [hidden],.scr-empty[hidden]{display:none}
+.scr-btn.active,.scr-btn[aria-expanded="true"],.scr-csv:enabled{background:var(--selected); color:var(--accent-text); border-color:transparent}
+.scr-empty{display:grid; place-items:center; padding:14px; flex:1; min-height:0; overflow:auto; color:var(--text-2); text-align:center}
+.wt tbody tr.selected th,.wt tbody tr.selected td{background:var(--selected)}
+.wt tbody tr.selected th{box-shadow:inset 3px 0 var(--accent)}
+.wt-heat .wt-tile.selected,.wt-heat.treemap .wt-tile.selected{box-shadow:inset 0 0 0 2px var(--accent)}
+@container (max-width:760px){
+  .scr-fields{flex-basis:100%}
+  .scr-search{max-width:none}
+  .scr-field:is(select){max-width:38%}
+  .wt-bar,.scr-info{padding-inline:8px; gap:6px}
+  .scr-actions{gap:4px}
+  .scr-btn{padding-inline:6px}
+  .scr-count{font-size:11px; margin:0}
+}
+@container (max-width:425px){
+  .scr-actions{flex:1 1 auto; justify-content:flex-end}
+  .scr-fields .scr-btn{max-width:32%}
+  .scr-actions .scr-count{margin-right:auto}
+  .scr-fields .scr-field{width:34%}
+  .scr-range .scr-field{flex:1; width:0}
+  .scr-range select.scr-field{flex:1.5}
+}
+@media (pointer:coarse){
+  .scr-field,.scr-btn{min-height:40px; min-width:40px}
+  .scr-field{font-size:16px}
+}
 .wt-seg{display:inline-flex; border:1px solid var(--border-strong); border-radius:var(--radius-2); overflow:hidden}
 .wt-seg[hidden]{display:none}
 .wt-b{padding:3px 9px; font-size:11.5px; font-weight:600; color:var(--text-2); white-space:nowrap}
@@ -1790,7 +1893,7 @@ table.wt{border-collapse:separate; border-spacing:0; width:100%; font-size:12px;
 .wt th:first-child, .wt td:first-child{text-align:left; position:sticky; left:0; background:var(--surface-1); z-index:1}
 .wt thead th:first-child{z-index:3}
 .wt tbody tr:hover th, .wt tbody tr:hover td{background:var(--hover)}
-.wt-sort{font:inherit; color:inherit; padding:2px 3px; border-radius:3px; white-space:nowrap}
+.wt-sort{font:inherit; color:inherit; padding:2px 3px; border-radius:3px; white-space:nowrap; min-width:24px; min-height:24px}
 .wt-sort:hover{color:var(--text); background:var(--hover)}
 .wt th[aria-sort] .wt-sort{color:var(--text)}
 .wt th[aria-sort="ascending"] .wt-sort::after{content:" ▲"; font-size:8px; vertical-align:1px}
@@ -1800,7 +1903,7 @@ table.wt{border-collapse:separate; border-spacing:0; width:100%; font-size:12px;
 .wt-open:hover{background:var(--hover); color:var(--accent-text)}
 .wt-name{margin-left:6px; font-size:11px; color:var(--text-2); display:inline-block; max-width:150px; overflow:hidden; text-overflow:ellipsis; vertical-align:middle}
 .wt td.up{color:var(--up-text)} .wt td.down{color:var(--down-text)}
-.wt-heat{flex:1; min-height:0; overflow:auto; padding:8px; display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); grid-auto-rows:54px; gap:4px; align-content:start}
+.wt-heat{flex:1; min-height:0; overflow:auto; padding:8px; display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows:minmax(54px, 1fr); gap:5px; align-content:start}
 .wt-heat[hidden]{display:none}
 .wt-heat.treemap{display:block; position:relative; overflow:hidden; padding:0; margin:8px}
 .wt-tile{display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; min-width:0; padding:4px 8px; border-radius:var(--radius-2);
@@ -2165,7 +2268,7 @@ html[data-more] #tbChart, html[data-more] #tbTools, html[data-more] #tbApp{displ
   .wsec-h{height:40px; top:40px}
   .wsec-acts button{width:40px; height:40px}
   #watch[data-sections] .wrow{scroll-margin-top:40px}
-  .wt-b, .wt-sort, .wt-open{min-height:40px}
+  .wt-b, .wt-sort, .wt-open{min-height:40px; min-width:40px}
   .wt th, .wt td{height:44px}
   #sideRail{width:48px}
   #sideGrip{width:20px; left:-10px}
@@ -2385,4 +2488,117 @@ html[data-more] #tbChart, html[data-more] #tbTools, html[data-more] #tbApp{displ
 @media (pointer: coarse){
   .tool-fly{width:18px; height:18px}
   #moreSheet .tool-fly{min-height:40px; min-width:40px}
+}
+
+/* Data explorer — a pinned snapshot and an index of saved series. */
+#dataBtn{border:1px solid var(--border); min-width:28px; justify-content:center; margin-left:5px}
+#dataBtn[aria-expanded="true"]{color:var(--accent-text); background:var(--selected); border-color:transparent}
+@media(min-width:700px) and (max-width:1160px){#dataBtn span{display:none}}
+@media(min-width:1024px) and (max-width:1119.98px),
+       (pointer:coarse) and (min-width:1240px) and (max-width:1319.98px){
+  #clock{display:none}
+}
+@media(max-width:360px){#dataBtn{margin-left:0} #dataBtn span{display:none}}
+@media(pointer:coarse){#dataBtn{min-width:40px; min-height:40px}}
+.drawer[data-drawer="explorer"] .drawer-body{display:flex; flex-direction:column; overflow:auto; container-type:size; font-size:12px}
+.dx-top{flex:none; max-height:56%; overflow:auto; scrollbar-width:thin; padding:8px 12px; border-bottom:1px solid var(--border)}
+.dx-work{min-height:0; flex:1; overflow:auto; scrollbar-width:thin; background:var(--bg); outline-offset:-2px}
+.dx-line{display:flex; align-items:center; gap:6px; min-width:0}
+.dx-controls{margin-top:6px; flex-wrap:wrap}
+.dx-btn,.dx-field{font:inherit; font-weight:600; min-width:0; min-height:28px; padding:3px 9px; color:var(--text-2);
+  border:1px solid var(--border); border-radius:var(--radius-2); background:var(--surface-1); white-space:nowrap}
+.dx-btn{flex:none}
+.dx-btn:hover:enabled{border-color:var(--border-strong); background:var(--hover); color:var(--text)}
+.dx-btn[aria-pressed="true"], .dx-btn.primary:enabled{background:var(--selected); border-color:transparent; color:var(--accent-text)}
+.dx-btn:disabled{opacity:.55; cursor:default}
+.dx-field{font-weight:500; background:var(--bg); color:var(--text); padding-inline:6px; border-color:var(--border-strong)}
+.dx-field[type="date"]{font-variant-numeric:tabular-nums; width:136px}
+.dx-line[hidden]{display:none}
+.dx-btn[hidden],.dx-column[hidden],.dx-point[hidden]{display:none}
+.dx-source,.dx-hint,.dx-count,.dx-stats{font-size:11.5px; color:var(--text-2)}
+.dx-source{flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 4px}
+.dx-work > .dx-source{display:block; padding:12px 14px 0; white-space:normal}
+.dx-find{width:min(100%, 240px)}
+.dx-actions,.dx-stats{margin-left:auto}
+.dx-stats{gap:14px; flex-wrap:wrap; row-gap:2px}
+.dx-stats strong{color:var(--text); font-weight:650}
+.dx-stats strong.up{color:var(--up-text)} .dx-stats strong.down{color:var(--down-text)}
+.dx-empty{min-height:100%; padding:12px; display:grid; place-items:center; text-align:center; color:var(--text-2)}
+.dx-library{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr)); gap:8px; padding:12px}
+.dx-record{display:grid; grid-template-columns:1fr auto; gap:3px 8px; text-align:left; align-items:center; padding:11px 12px}
+.dx-record strong{color:var(--text); overflow:hidden; text-overflow:ellipsis; font-size:13px}
+.dx-record .num{grid-column:1 / -1; font-size:11px; font-weight:400}
+.dx-footer{padding:5px 12px; border-top:1px solid var(--border); flex-wrap:wrap}
+.dx-hint{margin-right:auto}
+.dx-footer .dx-btn:nth-last-child(3){margin-left:auto}
+.dx-footer .dx-btn:is(:last-child,:nth-last-child(3)){font-size:18px; line-height:1; min-width:30px}
+.dx-count{min-width:88px; text-align:center}
+.dx-table{width:100%; border-spacing:0; white-space:nowrap; text-align:right}
+.dx-table :is(th,td){padding:5px 12px; border-bottom:1px solid var(--border)}
+.dx-table th{white-space:nowrap; background:var(--surface-1); position:sticky; font-weight:600}
+.dx-table thead th{top:0; z-index:2; font-size:11px; text-transform:uppercase; color:var(--text-2); letter-spacing:.35px}
+.dx-table th:first-child{left:0; text-align:left; border-right:1px solid var(--border)}
+.dx-table thead th:first-child{z-index:3}
+.dx-table tr:hover :is(td,th){background:var(--hover)}
+.dx-null{color:var(--text-2)}
+.dx-drop{margin:12px; min-height:calc(100% - 24px); padding:12px; background:var(--surface-1);
+  border:1px dashed var(--border-strong); border-radius:var(--radius-2); display:flex; flex-direction:column;
+  justify-content:center; align-items:center; text-align:center; gap:8px; color:var(--text-2); line-height:1.45}
+.dx-drop.over{background:var(--selected); border-color:var(--accent)}
+.dx-drop strong{color:var(--text); font-size:14px}
+.dx-drop input{max-width:100%; padding:4px}
+.dx-drop input::file-selector-button{padding:6px 10px; color:var(--accent-text); background:var(--selected);
+  border-radius:var(--radius-1); border:none; font-weight:600; margin-right:8px; cursor:pointer}
+.dx-file-status{color:var(--down-text)}
+.dx-primary{overflow:hidden; text-overflow:ellipsis; max-width:9em}
+.dx-column{width:auto; max-width:35%; color:var(--text); text-transform:capitalize; flex:1 1 120px}
+.dx-column:not([hidden]) ~ .dx-count{margin-left:auto}
+.dx-plot{display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto 1fr auto; gap:6px 10px;
+  height:100%; min-height:132px; padding:6px 12px; font-size:11.5px; color:var(--text-2); user-select:none}
+.dx-readout,.dx-axis-dates{justify-content:space-between; grid-column:1/-1}
+.dx-readout strong{font-size:13px; color:var(--text); overflow:hidden; text-overflow:ellipsis}
+.dx-canvas{position:relative; margin-inline:4px; background:linear-gradient(to top,var(--border) 1px,transparent 1px) 0 0 / 100% 25%;
+  border-top:1px solid var(--border)}
+.dx-canvas svg,.dx-slider{position:absolute; inset:0; margin:0; width:100%; height:100%}
+.dx-canvas svg{overflow:visible; fill:none; stroke:var(--accent-text); stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round}
+.dx-axis{display:flex; flex-direction:column; justify-content:space-between; text-align:right; font-size:10.5px}
+.dx-cursor{position:absolute; inset-block:0; border-left:1px dashed var(--text-2)}
+.dx-point{position:absolute; width:9px; height:9px; background:var(--accent-text); border:2px solid var(--bg);
+  border-radius:50%; transform:translate(-55%,-50%)}
+.dx-slider{opacity:0; cursor:crosshair}
+.dx-canvas:focus-within{outline:2px solid var(--accent); outline-offset:2px}
+@container (max-width:840px){
+  .dx-stats{margin-left:0; gap:9px}
+  .dx-line:first-child{flex-wrap:wrap}
+  .dx-top .dx-source{flex:1 1 100%; order:3; padding:0}
+}
+@container (max-width:600px){
+  .dx-top,.dx-footer{padding:5px 8px}
+  .dx-btn{padding-inline:6px; font-size:11px}
+  .dx-line{gap:4px}
+  .dx-hint{display:none}
+  .dx-dates{order:3; flex:1 1 100%}
+  .dx-dates input{flex:1; width:0}
+  .dx-stats{gap:6px; font-size:11px}
+  .dx-table :is(th,td){padding:5px 8px}
+  .dx-table th:first-child{font-size:11px}
+  .dx-column{max-width:none}
+  .dx-plot{font-size:10.5px; padding-inline:8px}
+}
+@container (max-width:375px){
+  .dx-footer .dx-btn{padding-inline:4px}
+  .dx-count{min-width:0; font-size:10.5px}
+  .dx-actions{margin-left:0}
+  .dx-top .dx-source{flex:1 1 110px}
+}
+@media(pointer:coarse){
+  .dx-btn,.dx-field,.dx-footer .dx-btn:is(:last-child,:nth-last-child(3)){min-height:40px; min-width:40px}
+  .dx-drop input::file-selector-button{min-height:40px}
+  .dx-field{font-size:16px}
+}
+/* Keep controls and results reachable even in a manually collapsed drawer.
+   Short drawers scroll as a whole instead of shrinking their tables to zero. */
+@container (max-height:240px){
+  .dx-top,.scr-tools{max-height:none}
+  .dx-work,.scr-empty,.wt-heat,.wt-scroll{min-height:160px}
 }
