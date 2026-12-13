@@ -5,6 +5,17 @@ ChartDesk shows stock, ETF, index, crypto, futures and currency charts, with a w
 indicators, drawings, alerts, a portfolio and notes. It runs on your own computer: a small local
 server (Python) and the app in your browser or in its own window.
 
+New in 2.1
+----------
+Choose Screener above the watchlist to filter and save matches. Choose Data under a chart
+to inspect values, browse saved history or plot a file. In Change symbol, type @ to search
+on this device. See docs/Whats-new-2.1.md and docs/example-series.csv for a walkthrough.
+
+Upgrading from 2.0? Export a backup first and use Settings > About > Stop ChartDesk.
+Keep the old folder. Extract 2.1 separately, then copy the old userdata folder into the new
+ChartDesk folder before starting it. For a custom data path, keep using --userdata.
+See CHANGELOG.md for the complete list of changes.
+
 Quick start
 -----------
 1. Install Python 3.9 or newer from https://www.python.org/downloads/ (Windows: tick "Add python.exe to PATH").
@@ -55,11 +66,12 @@ What data ChartDesk uses
   This is not an official Yahoo service: data can be delayed (some exchanges by 10-20 minutes),
   incomplete or wrong. Macro series come from FRED (Federal Reserve Bank of St. Louis), live crypto
   prices from Coinbase's public feed. None of them needs an account or a key.
-- Only the symbols you look at are sent to those services. ChartDesk has no account, no
-  analytics and no advertising, and never connects to a broker or places an order.
+- Ordinary search terms and symbols used for quotes can reach Yahoo. In Change symbol, an
+  @ lookup stays local. Opening a result can refresh its chart. File previews stay on this device.
+  ChartDesk has no account, analytics or advertising and never places orders.
 - Nothing in ChartDesk is financial advice.
 - Keys are optional: Settings > Keys & connections. A Telegram bot of your own lets alerts reach
-  your phone; a FRED key is optional. A key you add is stored only on this computer (see below) and
+  your phone. A FRED key enables the optional API with public CSV fallback. A saved key lives here and
   is sent only to the service it belongs to.
 
 What is stored, and where
@@ -111,7 +123,7 @@ ChartDesk installs nothing else and changes no system settings.
 
 More
 ----
-ChartDesk User Manual.pdf, in this folder: how to use every feature, the indicators' formulas, the settings,
+ChartDesk User Manual.pdf covers the 2.0 features, indicator formulas, settings,
 backups, privacy and troubleshooting.
 launch\README.txt   the launchers' options (another port, another data folder, starting with
                     Windows); the Mac starter and start.sh take the same options

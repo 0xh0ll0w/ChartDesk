@@ -14,7 +14,7 @@ an options snapshot, a macro dashboard and company financials. One folder, no in
 ![No install step](https://img.shields.io/badge/pip%20%2F%20npm%20install-not%20needed-success)
 ![Lightweight Charts 5.3.0](https://img.shields.io/badge/charts-Lightweight%20Charts%205.3.0-2962FF)
 <!-- Tests badge: replace with a GitHub Actions status badge once CI runs `node tests/run.mjs` -->
-![Tested on Windows](https://img.shields.io/badge/tested%20on-Windows-informational) ![macOS / Linux](https://img.shields.io/badge/macOS%20%7C%20Linux-untested-lightgrey)
+![Platforms](https://img.shields.io/badge/starters-Windows%20%7C%20macOS%20%7C%20Linux-informational)
 ![Privacy](https://img.shields.io/badge/telemetry-none-blueviolet)
 
 ![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)
@@ -27,6 +27,12 @@ an options snapshot, a macro dashboard and company financials. One folder, no in
 
 ---
 
+## New in 2.1
+
+Screen the current watchlist, save a shortlist and inspect the numbers behind any loaded chart. Open **Data** for a table, a plot or an export of the dates you choose. You can also drop in a local CSV or TSV file. Type `@` in **Change symbol** to search the active list and saved history on this device.
+
+[Try the new features with a sample file](docs/Whats-new-2.1.md) · [Upgrade from 2.0](docs/Whats-new-2.1.md#upgrade-from-20) · [Complete changelog](CHANGELOG.md)
+
 ## Why ChartDesk?
 
 Most charting platforms hold back their best tools. The free plan limits how many indicators you can add, how many charts you can see, how many alerts you can set and how many layouts you can save. To get past those limits you pay a subscription, and your layouts, watchlists and alerts live on the provider's servers.
@@ -35,10 +41,10 @@ ChartDesk ships everything in one build, with the same features for everyone:
 
 - 🆓 **Nothing behind a paywall.** Stack as many indicators as you want on a chart, run up to four synced charts in a window, keep up to 200 alerts and save up to 30 layouts. Export any chart to CSV. There are no tiers: everyone gets the same app.
 - 🏠 **Local-first and private.** A small Python server runs on `127.0.0.1` and keeps your data in one JSON file (`userdata.json`; optional keys go in a separate `keys.json`) in a folder you own. There is no sign-in, no telemetry, no analytics and no ads. Only requests for market data leave your computer, plus your alert messages if you turn on Telegram.
-- 🧮 **Glass-box math.** Indicators follow the definitions TradingView publishes for its built-in indicators, so on the same bars the numbers should match TradingView's. Rolling volatility and drawdown use ChartDesk's own documented definitions. The 91-page manual gives the formula for every figure ChartDesk computes: RSI, Supertrend, max pain, XIRR, Sortino and the rest.
+- 🧮 **Glass-box math.** Indicators follow the definitions TradingView publishes for its built-in indicators, so on the same bars the numbers should match TradingView's. Rolling volatility and drawdown use ChartDesk's own documented definitions. The 2.0 manual documents formulas for RSI, Supertrend, max pain, XIRR, Sortino and the rest.
 - 🪶 **Zero install friction.** You need Python 3.9+ and a browser. There is no `pip install`, no `npm install`, no build step, no Docker and no database. The server needs only the Python standard library.
 - 🔋 **A whole desk in one window.** Charting is the centre, not the whole product. The same window holds watchlists and heatmaps, news, alerts, a portfolio tracker, an options snapshot, a macro dashboard, fundamentals and financials, an earnings and dividend calendar, a risk report, a position-size calculator and a trading journal. They share one symbol, one command palette and one data file, and none of them is an add-on.
-- 🔓 **Open source and verifiable.** The code is in this repository under the AGPL-3.0, the formula behind every computed figure is in the manual, and more than 1,280 automated tests run without a browser. You can read exactly what it does with your data, and change it.
+- 🔓 **Open source and verifiable.** The code is in this repository under the AGPL-3.0, the manual explains the original calculations, and more than 1,300 automated tests run without a browser. You can read exactly what it does with your data, and change it.
 
 > **Not financial advice.** ChartDesk shows data and does arithmetic on it. It never connects to a broker and never places an order.
 
@@ -86,7 +92,7 @@ python start-server.py      # use python3 on macOS / Linux
 # which works once and unlocks that browser; afterwards http://127.0.0.1:8086/ is enough)
 ```
 
-> **Known limits.** ChartDesk was built and tested on Windows. The macOS and Linux starters and desktop launchers have not yet been tested on real machines; reports are welcome.
+> **Platform coverage.** ChartDesk was originally tested on Windows. The 2.1 automated checks ran on macOS with Chrome and WebKit. Native Windows and Linux checks and desktop installation still need verification for this version.
 
 Options: `--port N` · `--userdata DIR` · `--verbose` work with `start-server.py` and with every starter. The starters also take `--console` (keep the server in the terminal window), `--server-only` (don't open a window) and `--dry-run`. You don't need any keys. Telegram (for alerts on your phone) and a FRED key are both optional.
 
@@ -145,12 +151,19 @@ There are five layouts (1, 2 side-by-side, 2 stacked, 1+2, 2×2). Each chart has
 
 ### 📋 Watchlists that work for a living
 
+- **Screener.** See the daily up, flat and down counts, then combine a preset with a name search and a numeric range. Save matching symbols and flags as a new watchlist or export sorted results to CSV. The same filters apply to the table and heatmap.
 - Multiple lists with **sections**, colour **flags**, drag-to-reorder, sparklines, pre/post-market change and a configurable fourth column (relative volume, 52-week position, market cap and more).
 - **Table view:** 1W / 1M / YTD / 1Y performance, RSI 14, distance from the 50D and 200D averages, % off the 52-week high, P/E, yield, market cap and next earnings, sortable by any column.
 - **Heatmap view:** day / 1W / 1M / YTD / 1Y tiles, equal-sized or sized by market cap.
 - **TradingView-friendly:** paste a TradingView watchlist export straight in (`NASDAQ:AAPL`, `COMEX:GC1!`, `TVC:VIX`…), or export a list in TradingView's plain-text watchlist format, using TradingView's spelling for every symbol ChartDesk has a TradingView name for (any others are written as-is, and the export says which). CSV export is also available.
 
 ![The watchlist as a table: performance, RSI, distance from averages and fundamentals](images/watchlist-table.jpeg)
+
+### Data explorer
+
+- **Chart** captures the loaded bars and indicator values. Select the visible bars, all loaded rows or an inclusive date range. Plot a column, copy the selected rows to a spreadsheet or download CSV and JSON.
+- **Saved history** lists locally cached data by symbol and interval, including raw FRED observations. Open a copy without requesting more data.
+- **File** opens a numeric time series on this device. The preview leaves your workspace and portfolio unchanged. [Open the sample](docs/Whats-new-2.1.md#open-a-file).
 
 ### 🔔 Alerts that respect your attention
 
@@ -181,7 +194,7 @@ For any optionable stock or ETF, pick from the next four expirations and see the
 - **Key-stats strip** tailored to each instrument type (stock, ETF, fund, index, crypto, future, currency or FRED series).
 - **Details:** valuation, profitability, growth, balance sheet, dividend, ownership, short interest and profile, plus Trading Central's short/mid/long-term technical outlook and Argus ratings (clearly labelled as third-party opinion).
 - **Financials:** revenue, net income, diluted EPS (when Yahoo supplies it) and free cash flow (quarterly or annual) with YoY growth, the P/E history with its median, earnings surprises, analyst rating trends and the price-target range.
-- **Macro (FRED):** the Treasury yield curve (now, a month ago and a year ago), the 10Y–2Y spread, fed funds, CPI YoY and unemployment. **Chart any FRED series** as a symbol: `FRED:DGS10`, `FRED:M2SL`, and so on.
+- **Macro (FRED):** the Treasury yield curve (now, a month ago and a year ago), the 10Y–2Y spread, fed funds, CPI YoY and unemployment. Use the public CSV feed or add an optional FRED API key under **Settings → Keys & connections**. **Chart any FRED series** as a symbol: `FRED:DGS10`, `FRED:M2SL`, and so on.
 
 ![The Financials tab: quarterly results with year-over-year growth, and the trailing P/E history](images/financials.jpeg)
 
@@ -247,7 +260,8 @@ ChartDesk was built on the assumption that your watchlist is nobody's business.
 - The server binds to **`127.0.0.1` only** and **rejects DNS-rebinding** and cross-site requests. Reading or changing your data requires a custom header that only ChartDesk's page sends, and no other site can frame the app (no clickjacking).
 - **Other programs and other user accounts on the same computer are kept out too.** Your data, keys, shortcuts and the stop button sit behind a random **access token** stored in the data folder. The launcher hands your browser a single-use ticket for it; the token never appears in a URL, a shortcut or a log. The launcher also makes the server prove it holds that token before opening it, so a program squatting on the port can't pose as ChartDesk.
 - A tight **Content-Security-Policy** (no inline or third-party scripts): scripts, fonts and data come from ChartDesk itself. The only outside connection allowed is Coinbase's public feed, and the only outside image host is Yahoo's thumbnail server (used only if you turn thumbnails on).
-- **What leaves your machine:** the symbols you look at, search for or keep in lists, and what you type in symbol search (to Yahoo); the FRED series you open; the crypto pair on screen (to Coinbase, while real-time crypto is on); headline thumbnails, only if you turn them on; and alert messages to your own Telegram chat, only if you set up a bot. Your watchlists, drawings, notes, portfolio and alerts are **never** uploaded or synced. Symbols go out only as market-data requests.
+- **Data requests.** Yahoo receives symbols for market data and ordinary search text. In **Change symbol**, a leading `@` keeps the lookup on this device. Opening a result may refresh its chart. FRED receives series requests. When enabled, Coinbase receives the selected crypto pair, Yahoo serves headline thumbnails and Telegram delivers alerts to your own chat.
+- **Local data.** File previews stay on this device. ChartDesk keeps watchlists, drawings, notes, portfolio records and alert rules local.
 - Optional keys live in a separate `keys.json`. A saved key is never stored in the browser and never sent back to the page (its value passes through the page only while you type it or export/import a backup with keys), keys never appear in logs, and they're left out of backups unless you tick *Include keys* when you export one.
 - **Saving you can trust:** atomic writes, daily automatic backups (the last 30 are kept), a backup before every import or reset, and conflict-safe merging when two windows edit at once. You can export or import everything as one JSON file.
 
@@ -297,7 +311,7 @@ Here is what you get in ChartDesk for free, next to each TradingView plan (price
 - **Pine Script** and 150,000+ community scripts. ChartDesk has 29 built-in indicators and no scripting language.
 - **Server-side alerts** that fire while your computer is off. ChartDesk's alerts run while it's open on your own computer.
 - **Licensed exchange data** covering 150+ exchanges (real-time through paid add-ons), **bar replay**, tick charts and second intervals.
-- **Broker trading** from the chart, screeners, published ideas, native mobile apps and cloud sync.
+- **Broker trading** from the chart, market-wide stock screens, published ideas, native mobile apps and cloud sync.
 
 If you need those, TradingView earns its price. If you want a fast, private desk for charting, research and planning, with your portfolio, options, macro data and notes in the same window, ChartDesk covers it at no cost.
 
@@ -318,7 +332,7 @@ If you need those, TradingView earns its price. If you want a fast, private desk
 | News, and an earnings and dividend calendar | **Yes** | Not described |
 | Trading journal, thesis per symbol, position-size calculator | **Yes** | Not described |
 | CSV export of chart data with indicator columns | **Yes** | Not described |
-| Documented formulas | **Every computed figure, in a 91-page manual** | Scripting reference for its wrun language |
+| Documented formulas | **91-page manual plus the 2.1 guide** | Scripting reference for its wrun language |
 | Order entry | **None, by design**: a research tool with no trading surface | Yes (wallet, futures and forex connections) |
 
 **Where OpenMarket is ahead:**
@@ -384,7 +398,7 @@ The limits, stated plainly:
 - **Not a broker or a trading terminal.** It never places orders.
 - **Not a scripting platform.** There's no Pine-Script-style language for custom indicators or strategy backtesting.
 - **Not an official data feed.** Prices come from Yahoo Finance's free, *unofficial* endpoints. They are real-time for many US stocks in session, delayed for some exchanges (often 10–20 minutes for futures and many foreign markets), and could change or stop without notice. Intraday history is limited to what Yahoo keeps: 30 days of 1-minute bars, 60 days of 5/15/30-minute bars and about 2 years of hourly bars.
-- **Not a social network or a screener.** There are no published ideas and no custom stock screener beyond Yahoo's movers lists.
+- **Screening scope.** The screener filters the current watchlist. Yahoo’s movers lists provide wider discovery. ChartDesk does not host published ideas.
 - **Not in the cloud.** That's the point, but it also means there's no automatic sync between computers. You copy the data folder or use export/import instead.
 
 ---
@@ -410,7 +424,7 @@ tests/                  JS + Python test suites
 
 - **No framework and no bundler.** About 150 hand-written JS modules, plus a Python server that needs only the standard library.
 - **Every line indicator is a streaming "tracker":** a whole-series compute plus an incremental live tick, tested to match a full recompute exactly. The visible-range volume profile is recomputed from the bars in view.
-- **More than 1,280 JavaScript tests** run in Node with no browser needed (`node tests/run.mjs`), covering both the pure models and the page modules (through fakes), alongside Python suites for the server, launchers and desktop shortcuts. A browser self-test checks the indicators against the real chart library.
+- **More than 1,300 JavaScript tests** run in Node with no browser needed (`node tests/run.mjs`), covering both the pure models and the page modules (through fakes), alongside Python suites for the server, launchers and desktop shortcuts. A browser self-test checks the indicators against the real chart library.
 
 ```bash
 node tests/run.mjs              # JavaScript suites
@@ -423,7 +437,9 @@ python tests/desktop_test.py    # desktop shortcuts and the offline page
 
 ## Documentation
 
-- 📘 **[User Manual (PDF, 91 pages)](ChartDesk%20User%20Manual.pdf):** every feature, every setting, and the arithmetic behind every number.
+- [What’s new in 2.1](docs/Whats-new-2.1.md) includes illustrated workflows, sample data and upgrade instructions.
+- [Changelog](CHANGELOG.md) lists the features, fixes and technical changes in 2.1.0.
+- 📘 [User Manual (PDF, 91 pages)](ChartDesk%20User%20Manual.pdf) covers the original 2.0 features, settings and formulas.
 - 🖼️ **[Screenshot Showcase (PDF)](docs/ChartDesk-Showcase.pdf)**
 
 ---

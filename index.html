@@ -369,7 +369,7 @@
                  In the header row, so the column header never moves under the pointer when a sort starts -->
             <button id="watchCustom" class="wl-custom" type="button" hidden><span id="watchSortTxt" class="sr-only"></span><span aria-hidden="true">Custom order</span></button>
             <button id="wlTableBtn" class="wl-hbtn" type="button" aria-label="Table and heatmap" aria-expanded="false"
-                    data-tip="Open the list as a table or heatmap over the chart">
+                    data-tip="Screen the watchlist as a table or heatmap">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>
             </button>
             <button id="watchAdd" class="wl-hbtn" type="button" data-tip="Add a symbol (or paste several)" aria-label="Add a symbol" aria-haspopup="dialog">
@@ -380,6 +380,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
             </button>
           </div>
+          <button id="wlBreadth" type="button" aria-label="Watchlist screener" aria-expanded="false"></button>
           <!-- item 32: the inline confirm for deleting a list (no window.confirm anywhere) -->
           <div id="wlConfirm" role="group" aria-labelledby="wlConfirmTxt" hidden>
             <span id="wlConfirmTxt"></span>
@@ -426,6 +427,10 @@
     <button id="rgMore" class="sc-btn rg-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="rgMenu" aria-label="Range" data-tip="Range">
       <span id="rgMoreTxt">Range</span>
       <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+    </button>
+    <button id="dataBtn" class="sc-btn" type="button" aria-expanded="false" aria-label="Data explorer" data-tip="Browse chart values and saved history, or export a date range">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg>
+      <span>Data</span>
     </button>
     <span class="right">
       <button id="tzBtn" class="sc-btn tz-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tzMenu" data-tip="Time zone of the time axis, crosshair and legend">
@@ -516,6 +521,10 @@
   </div>
   <!-- item 27: the bars (and every indicator shown) as a table: js/export.js -->
   <div role="group" aria-labelledby="shotDataH"><div class="mh" id="shotDataH">Data</div>
+  <button class="mi" id="shotData" type="button" role="menuitem" tabindex="-1">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg>
+    <span class="lbl">Data explorer<span class="hint">Inspect values, filter dates and browse saved history</span></span>
+  </button>
   <button class="mi" id="csvView" type="button" role="menuitem" tabindex="-1">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M4 15h16M10 4v16"/></svg>
     <span class="lbl">Export CSV: bars in view<span class="hint">Date, OHLC, adjusted close, volume and the indicators shown</span></span>
@@ -546,6 +555,7 @@
              role="combobox" aria-label="Symbol or company name" aria-autocomplete="list" aria-expanded="false" aria-controls="results">
       <span id="modalHint" aria-hidden="true">↵ select · esc close</span>
     </div>
+    <div id="searchLocal" hidden></div>
     <div id="results" role="listbox" aria-label="Matching symbols"></div>
     <!-- item 45: the shared empty state (js/empty-state.js), with what Enter does then -->
     <div id="resEmpty"></div>
