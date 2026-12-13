@@ -642,9 +642,11 @@ class LauncherLive(unittest.TestCase):
 
     def test_console_mode_shows_the_server_output(self):
         port, ud = free_port(), scratch_dir()
+        # kill_tree uses killpg on POSIX. Put the launcher and its child in their own group
+        # so the server cannot outlive the launcher and keep the output pipe open.
         proc = subprocess.Popen([sys.executable, LAUNCH, "--console", "--dry-run", "--port", str(port),
                                  "--userdata", ud], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, env=ENV, text=True)
+                                stdin=subprocess.DEVNULL, env=ENV, text=True, start_new_session=not WINDOWS)
         STARTED.add(proc.pid)
         lines = queue.Queue()
         threading.Thread(target=lambda: [lines.put(ln.rstrip()) for ln in proc.stdout], daemon=True).start()
@@ -724,7 +726,7 @@ class LauncherLive(unittest.TestCase):
         port, ud = free_port(), scratch_dir()
         proc = subprocess.Popen([sys.executable, LAUNCH, "--console", "--server-only", "--port", str(port),
                                  "--userdata", ud], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, env=ENV, text=True)
+                                stdin=subprocess.DEVNULL, env=ENV, text=True, start_new_session=not WINDOWS)
         STARTED.add(proc.pid)
         lines = queue.Queue()
         threading.Thread(target=lambda: [lines.put(ln.rstrip()) for ln in proc.stdout], daemon=True).start()

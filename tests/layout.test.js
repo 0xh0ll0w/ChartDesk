@@ -87,6 +87,10 @@ export default function(t){
     a.eq(clampDrawerHeight(50, 800), DRAWER.min); a.eq(clampDrawerHeight(2000, 800), 800 - DRAWER.top);
     a.eq(clampDrawerHeight(300, 100), 120, "a tiny column: the minimum wins");
     a.eq(clampDrawerHeight(-5, 800), 360, "not a height: the default");
+    a.eq(clampDrawerHeight(null, 660, "explorer", 390), 460, "space below the wrapped controls");
+    a.eq(clampDrawerHeight(null, 400, "wltable", 680), 352, "keep the chart's top");
+    a.eq(clampDrawerHeight(210, 660, "explorer", 390), 210, "manual height wins");
+    a.eq(clampDrawerHeight(null, 800, "explorer", 1250), 360, "wide column");
   });
 
   t.test("rail: tabs in order (then registration), hidden ones left out; a saved tab not on the rail shows the first", a => {

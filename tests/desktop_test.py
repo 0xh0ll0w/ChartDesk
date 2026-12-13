@@ -47,6 +47,7 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import stat
 import struct
@@ -1198,12 +1199,15 @@ class MacApp(unittest.TestCase):
         echo = os.path.join(base, "echo args")
         with open(echo, "w", newline="\n") as f:
             f.write('#!/bin/sh\nfor a in "$@"; do printf "[%s]\\n" "$a"; done\n')
+        os.chmod(echo, 0o700)       # the generated launcher checks -x before exec
         home = os.path.join(base, "home")
         os.makedirs(home)
         sh = shutil.which("sh")
         posix = lambda p: subprocess.run([sh, "-c", 'cd "$1" && pwd', "_", p], capture_output=True, text=True).stdout.strip()
         proot, pecho, phome = posix(root), posix(base) + "/echo args", posix(home)
         text = sd.app_script_text(pecho, proot, ["--userdata", "/x y/z"], 8090)
+        # Exercise the failure path without opening a blocking system alert on a real Mac.
+        text = text.replace("/usr/bin/osascript ", "true ")
         self.assertIn('exec "$PYTHON" ', text)
         text = text.replace('exec "$PYTHON" ', 'exec sh "$PYTHON" ', 1)     # Git's sh runs no #! file by itself
         script = os.path.join(base, "ChartDesk")
@@ -1408,10 +1412,12 @@ class MacApp(unittest.TestCase):
         cands = launch.browser_candidates("darwin", {}, isfile=found.__contains__, home="/Users/al")
         cap = Capture()
         self.assertTrue(launch.open_app(url, True, cap, candidates=cands))
-        self.assertEqual(cap.out, ["OPEN /usr/bin/open -na '/Applications/Microsoft Edge.app' --args --app=http://127.0.0.1:8086/?app=1"]
-                         if os.name != "nt" else
-                         ["OPEN " + launch.describe_command(["/usr/bin/open", "-na", "/Applications/Microsoft Edge.app", "--args",
-                                                            "--app=http://127.0.0.1:8086/?app=1"])])
+        expected = ["/usr/bin/open", "-na", "/Applications/Microsoft Edge.app", "--args",
+                    "--app=http://127.0.0.1:8086/?app=1"]
+        if WINDOWS:
+            self.assertEqual(cap.out, ["OPEN " + subprocess.list2cmdline(expected)])
+        else:
+            self.assertEqual([shlex.split(line) for line in cap.out], [["OPEN", *expected]])
         ran = []
 
         def fake_run(cmd, **kw):

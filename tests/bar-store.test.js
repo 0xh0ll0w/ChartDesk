@@ -236,6 +236,35 @@ export default function(t){
     a.eq(json(unpackRows(packRows(rows))), json(rows), "FRED rows by columns");
   });
 
+  t.test("cached data index lists intervals, sessions and FRED observations without unpacking chart data", async a => {
+    const store = createBarStore({ idb: fakeIndexedDB() });
+    await store.put("ABC|1d", {bars:dailyBars(3)});
+    await store.put("XYZ|5m|ext", {bars:dailyBars(4)});
+    await store.putFred("DGS10", { rows: [{date:"2024-05-01", value:0}], at:10 });
+    const list = await store.inventory();
+    a.eq(list.length, 3); a.eq(store.stats.reads, 0);
+    a.ok(list.every(x => x.bytes > 0));
+    a.ok(list.find(x => x.key === "XYZ|5m|ext").ext);
+    a.eq(list.find(x => x.observations).sym, "FRED:DGS10");
+    await store.clear();
+    a.eq((await store.inventory()).length, 0);
+    store.close();
+  });
+
+  t.test("clearing the cache settles even coalesced queued writes", async a => {
+    const store = createBarStore({ idb: fakeIndexedDB() });
+    await store.open();
+    const writes = ["A|1d", "B|1d", "B|1d"].map(k => store.put(k, {bars:dailyBars(2)}));
+    writes.push(store.putFred("DGS10", { rows:[{date:"2024-05-01", value:1}] }));
+    const cleared = store.clear();
+    const answers = await Promise.race([Promise.all(writes), new Promise(r => setTimeout(() => r([]), 1000))]);
+    a.eq(answers.length, 4);
+    a.eq(answers.slice(1).join(), "false,false,false");
+    a.ok(await cleared);
+    a.eq((await store.inventory()).length, 0);
+    store.close();
+  });
+
   t.test("item 27: the store over IndexedDB (fake): write, read, merge in one transaction, the 60-symbol cap, the size, clear", async a => {
     const idb = fakeIndexedDB(); let now = utc(2026, 11, 20, 15, 30) * 1000;     // an hour after the last bar's open
     const s = createBarStore({ idb, name: "t1", now: () => now, maxSymbols: 3 });

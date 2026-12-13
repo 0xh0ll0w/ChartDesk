@@ -640,6 +640,41 @@ class CacheTests(unittest.TestCase):
 
 
 class RouteTests(unittest.TestCase):
+    def test_fred_only_complete_series_can_replace_history(self):
+        clock = Clock()
+        good = b"observation_date,DGS10\n2026-01-01,-0.5\n2026-01-02,.\n2026-01-03,0\n"
+        body = good
+        app, _, _, _ = make_app(lambda *_: resp(200, body), clock=clock, cache=scache.TTLCache(clock=clock))
+        status, rows, _ = call(app, "fred", "id=DGS10")
+        self.assertEqual((status, [r["value"] for r in rows]), (200, [-0.5, None, 0]))
+        clock.t += sapi.TTL_FRED + 1
+        for body in (b"DATE,DGS10\n", b"DATE,DGS10\n2026-02-30,1\n",
+                     b"DATE,DGS10\n2026-01-01,.\n", good.replace(b"-0.5", b"NaN"),
+                     good.replace(b"DGS10", b"DGS2"), good + b"bad", good + b"2026-01-02,2\n"):
+            status, answer, h = call(app, "fred", "id=DGS10")
+            self.assertEqual((status, answer, h["X-CD-Cache"]), (200, rows, "stale"))
+            clock.t += scache.ERROR_TTL + 1
+
+    def test_fred_falls_back_on_key_error_or_incomplete_json_and_never_logs_keys(self):
+        payload = {"observations": [{"date": "2026-01-01", "value": "4.2"}]}
+        def upstream(url, accept):
+            if "api_key=" in url:
+                if "FAIL" in url:
+                    raise sup.UpstreamError("no answer from " + url)
+                return resp(200, dict(payload, count=2) if "SHORT" in url else payload)
+            sid = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["id"][0]
+            return resp(200, f"DATE,{sid}\n2026-01-01,3.2\n")
+        app, _, client, lines = make_app(upstream, userdata_dir=scratch_dir(), fred_api_base="https://fredapi.test/")
+        app.store.keys.set("fred", json.dumps({"apiKey": STUB_FRED_KEY}).encode())
+        for sid, expected in (("DGS10", "api"), ("SHORT", "csv-fallback"), ("FAIL", "csv-fallback")):
+            status, body, h = app.handle("fred", "id=" + sid, allow_fred_key=True)
+            self.assertEqual((status, h["X-CD-FRED"]), (200, expected))
+            self.assertEqual(json.loads(body)[0]["value"], 4.2 if expected == "api" else 3.2)
+            self.assertNotIn(STUB_FRED_KEY, str((body, h, lines, app.health(), list(app.cache._entries))))
+        n = len(client.calls)
+        self.assertEqual(app.handle("fred", "id=DGS10", allow_fred_key=True)[2]["X-CD-Cache"], "hit")
+        self.assertEqual(n, len(client.calls))
+
     NOW = 1794600000
 
     def test_symbol_validation(self):
@@ -767,6 +802,41 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(headers["X-CD-Cache"], "miss")
         status, body, headers = call(app, "spark", "symbols=" + ",".join(syms) + "&range=1d&interval=5m")
         self.assertEqual((headers["X-CD-Cache"], len(client.calls)), ("hit", 3))
+
+    def test_spark_overlaps_two_chunks_and_preserves_order_and_cache_keys(self):
+        lock = threading.Lock()
+        both = threading.Event()
+        fake = FakeYahoo()
+        counts = {"active": 0, "peak": 0, "started": 0}
+
+        def route(url, accept):
+            with lock:
+                counts["started"] += 1
+                counts["active"] += 1
+                counts["peak"] = max(counts["peak"], counts["active"])
+                if counts["active"] == 2:
+                    both.set()
+            both.wait(1)
+            try:
+                return fake(url, accept)
+            finally:
+                with lock:
+                    counts["active"] -= 1
+
+        app, _, _, _ = make_app(route)
+        symbols = [f"T{i}" for i in range(100)]
+        qs = "symbols=" + ",".join(symbols)
+        status, body, _ = call(app, "spark", qs)
+        self.assertEqual((status, list(body)), (200, symbols))
+        self.assertEqual(counts, {"active": 0, "peak": 2, "started": 5})
+        self.assertEqual(call(app, "spark", qs)[2]["X-CD-Cache"], "hit")
+        self.assertEqual(counts["started"], 5)
+
+    def test_rate_limit_stops_queued_spark_chunks(self):
+        app, _, client, _ = make_app(lambda url, accept: resp(429, {"error": "slow down"}))
+        qs = "symbols=" + ",".join(f"T{i}" for i in range(100))
+        self.assertEqual(call(app, "spark", qs)[0], 429)
+        self.assertLessEqual(len(client.calls), 2)
 
     def test_spark_chunk_without_data_does_not_sink_the_others(self):
         """Yahoo answers a spark call 404 only when none of its symbols has data; a delisted ticker
@@ -1379,6 +1449,22 @@ class AppTests(unittest.TestCase):
         self.assertEqual(call(app, "search", "q=spy")[0], 200)
         self.assertFalse(any(sup.TEST_BAD_CRUMB in u for u, _ in client.calls if "getcrumb" in u))
 
+    def test_invalid_success_does_not_replace_cached_chart_quote_or_spark(self):
+        for route, query, invalid in (
+                ("chart", "symbol=SPY&interval=1d&range=1y", {"chart": {"result": []}}),
+                ("quote", "symbols=SPY", {"finance": {"error": "temporary"}}),
+                ("spark", "symbols=SPY", {"SPY": {"close": "invalid"}}),
+                ("spark", "symbols=SPY", '{"SPY":{"close":[NaN]}}')):
+            with self.subTest(route=route, invalid=invalid):
+                clock = Clock(1_700_000_000)
+                app, _, client, _ = make_app(clock=clock, cache=scache.TTLCache(clock=clock))
+                status, previous, _ = call(app, route, query)
+                self.assertEqual(status, 200)
+                clock.t += 90
+                client.route = lambda url, accept: resp(200, invalid)
+                status, body, headers = call(app, route, query)
+                self.assertEqual((status, headers["X-CD-Cache"], body), (200, "stale", previous))
+
     def test_stale_served_when_yahoo_fails(self):
         clock = Clock(1000.0)
         cache = scache.TTLCache(clock=clock)
@@ -1454,6 +1540,15 @@ class StubUpstream(http.server.BaseHTTPRequestHandler):
     /v1/test/getcrumb needs that cookie (406 for Accept: application/json), /v7/finance/quote
     needs cookie + crumb (else 401), GZIP/SLOW/BOOM in the path give a gzip body, a 2 s delay, 500."""
 
+    @staticmethod
+    def success(path):
+        payload = {"stub": True, "path": path}
+        if path.startswith("/v8/finance/chart/"):
+            payload["chart"] = {"result": [{"meta": {"symbol": path.split("?")[0].split("/")[-1]}}]}
+        if path.startswith("/v8/finance/spark?"):
+            payload = {"SPY": {"symbol": "SPY", "close": [1.0]}}
+        return payload
+
     def do_GET(self):
         self.server.hits.append({"path": self.path,
                                  "headers": {k.lower(): v for k, v in self.headers.items()}})
@@ -1489,6 +1584,11 @@ class StubUpstream(http.server.BaseHTTPRequestHandler):
                 status, body = 200, b'{"ok":true,"result":{"message_id":7}}'
             else:
                 status, body = 400, b'{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}'
+        elif u.path == "/redirect":
+            status, body = 302, b""
+            extra["Location"] = "/graph/fredgraph.csv?id=DGS10"
+        elif u.path == "/graph/fredgraph.csv":
+            status, body = 200, b"DATE,DGS10\n2026-11-13,4.00\n"
         elif u.path == "/fred/series/observations":                         # FRED API (item 10 key test)
             if q.get("api_key") == STUB_FRED_KEY:
                 status, body = 200, b'{"observations":[{"date":"2026-11-13","value":"4.15"}]}'
@@ -1502,7 +1602,7 @@ class StubUpstream(http.server.BaseHTTPRequestHandler):
         else:
             if "SLOW" in self.path:
                 time.sleep(2)
-            status, body = 200, json.dumps({"stub": True, "path": self.path}).encode("utf-8")
+            status, body = 200, json.dumps(self.success(self.path)).encode("utf-8")
             if "GZIP" in self.path:
                 body = gzip.compress(body)
                 extra["Content-Encoding"] = "gzip"
@@ -1573,6 +1673,16 @@ class UpstreamClients(unittest.TestCase):
         if HAVE_REQUESTS:
             out.append(sup.RequestsClient(timeout=0.5))
         return out
+
+    def test_keyed_series_stays_at_configured_endpoint(self):
+        for client in self.clients():
+            with self.subTest(client=client.name):
+                url = self.base + "redirect?series_id=DGS10&api_key=" + STUB_FRED_KEY
+                self.assertNotIn(STUB_FRED_KEY, sup.scrub(url))
+                start = len(self.stub.hits)
+                self.assertEqual(client.get(url).status, 302)
+                self.assertEqual(len(self.stub.hits), start + 1)
+                self.assertEqual(client.get(self.base + "redirect").status, 200)
 
     def test_cookie_gzip_errors_and_timeouts(self):
         for client in self.clients():
@@ -1763,7 +1873,7 @@ class LiveHandler(unittest.TestCase):
             self.assertEqual(len(self.stub.hits), before + 1, label)        # exactly one upstream call
             hit = self.stub.hits[-1]
             self.assertEqual(hit["path"], "/" + rest, label)                # path and query unchanged
-            self.assertEqual(json.loads(body), {"stub": True, "path": "/" + rest}, label)
+            self.assertEqual(json.loads(body), StubUpstream.success("/" + rest), label)
             for h in ("cookie", "origin", "sec-fetch-site", "referer"):     # browser headers stay here
                 self.assertNotIn(h, hit["headers"], label)
             self.assertEqual(hit["headers"].get("user-agent"), srv.UA, label)
@@ -2459,6 +2569,21 @@ class LiveStore(unittest.TestCase):
         c.close()
         return r, b
 
+    def test_only_unlocked_fred_requests_use_saved_key(self):
+        path = "/api/fred?id=DGS10"
+        self.assertEqual(self.req("GET", path)[0].getheader("X-CD-FRED"), "csv")
+        self.assertEqual(self.req("PUT", "/api/keys/fred", json.dumps({"apiKey": STUB_FRED_KEY}))[0].status, 200)
+        n = len(self.stub.hits)
+        for _ in range(2):
+            public, b = self.req("GET", path, ok_header=False)
+            self.assertEqual((public.getheader("X-CD-FRED"), json.loads(b)[0]["value"]), ("csv", 4))
+            private, b = self.req("GET", path)
+            self.assertEqual((private.getheader("X-CD-FRED"), json.loads(b)[0]["value"]), ("api", 4.15))
+        self.assertEqual(len(self.stub.hits), n + 1)
+        self.assertNotIn("x-chartdesk-token", self.stub.hits[-1]["headers"])
+        self.assertEqual(self.req("DELETE", "/api/keys/fred")[0].status, 200)
+        self.assertEqual(self.req("GET", path)[0].getheader("X-CD-FRED"), "csv")
+
     def test_every_store_route_needs_the_header_and_the_same_origin(self):
         routes = [("GET", "/api/userdata"), ("PUT", "/api/userdata"), ("GET", "/api/userdata/info"),
                   ("GET", "/api/userdata/export?keys=1"), ("POST", "/api/userdata/backup?kind=browser"),
@@ -2719,6 +2844,17 @@ class LiveStore(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(data, "userdata.json")))
             for path in ("/mydata/userdata.json", "/MYDATA/userdata.json", "/mydata/", "/mydata"):
                 self.assertEqual(get(path)[0], 404, path)
+            sibling = os.path.join(root, "mydata-public")
+            os.mkdir(sibling)
+            with open(os.path.join(sibling, "index.html"), "w") as f:
+                f.write("public")
+            self.assertEqual(get("/mydata-public/"), (200, b"public"))
+            if os.name == "posix":
+                linked = os.path.join(root, "linked")
+                os.mkdir(linked)
+                os.symlink(os.path.join(data, "userdata.json"), os.path.join(linked, "index.html"))
+                self.assertEqual(get("/linked/")[0], 404)
+                self.assertEqual(get("/linked/index.html")[0], 404)
             self.assertEqual(get("/")[0], 200)
         finally:
             httpd.shutdown()

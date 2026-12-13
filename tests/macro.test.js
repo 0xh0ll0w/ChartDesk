@@ -227,6 +227,37 @@ export default function(t){
     a.eq(json(fredResults("fred:dgs10")[0]), json({ symbol: "FRED:DGS10", shortname: "10-year Treasury yield", quoteType: "FRED", exchDisp: "FRED" }));
   });
 
+  t.test("a chart can open saved observations on temporary failure, even after an eviction", async a => {
+    let reads = 0, calls = 0, status = 502;
+    const disk = { get:async () => { reads++; return { rows:[{date:"2026-01-05",value:4}], at:10000 }; } };
+    const s = createFredStore({disk, max:1, now:()=>30000, request:async () => {
+      calls++; throw Object.assign(Error("no data"), { status });
+    }});
+    const open = () => s.get("dgs10",null,{allowStale:true});
+    const [first] = await Promise.all([open(),s.warm(["DGS10"])]);
+    a.eq(reads,1); a.eq(first.age,20); a.eq(first.cache,"stale"); a.eq(first.source,"FRED saved copy");
+    a.eq(first.data[0].value,4); a.ok(!s.fresh("DGS10"));
+    await s.warm(["DGS2"]); a.eq(s.peek("DGS10"),null);
+    await open(); a.eq(reads,3); a.eq(calls,2);
+    status = 404;
+    a.eq(await open().catch(e=>e.status),404,"preserve explicit not found");
+    status = 503;
+    a.eq(await s.get("DGS10").catch(e=>e.status),503,"dashboard still handles failure directly");
+  });
+  t.test("clears and cancellations invalidate outstanding FRED reads before cache writes", async a => {
+    let writes = 0, done;
+    const disk = { get:async()=>null, put:()=>{writes++;} };
+    const request = () => new Promise(resolve => { done = resolve; });
+    const s = createFredStore({disk,request});
+    for(const clear of [true,false]){
+      const ab = new AbortController();
+      const pending = s.get("GDP",ab.signal,{allowStale:true}).catch(e=>e.name);
+      for(let i=0; i<20 && !done; i++) await Promise.resolve();
+      if(clear) s.clear(); else ab.abort();
+      done({data:[{date:"2026-01-01",value:1}]}); done = null;
+      a.eq(await pending,"AbortError"); a.eq(writes,0); a.eq(s.size(),0);
+    }
+  });
   t.test("item 25 the store: one request per series, held six hours from when FRED sent it; a stale copy, a failure and an unreadable answer are asked again; trimmed", async a => {
     let now = 1e12, n = 0, next = () => ({ data: [{ date: "2026-01-02", value: 4 }], cache: "miss", age: 0, source: "local server" });
     const s = createFredStore({ request: async id => { n++; return next(id); }, now: () => now, max: 3 });

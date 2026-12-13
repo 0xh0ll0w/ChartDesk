@@ -120,7 +120,7 @@ export default function(t){
 
   t.test("item 34: the words of times and bars; the pin a date box stands for; drafts of this device", a => {
     a.eq(whenText(Date.UTC(2026, 10, 24, 16, 5) / 1000), new Date(Date.UTC(2026, 10, 24, 16, 5)).toLocaleString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(new RegExp(ch(0x202f), "g"), " "));
-    a.ok(/^Nov 2[345], 2026, \d{1,2}:\d\d (AM|PM)$/.test(whenText(Date.UTC(2026, 10, 24, 16, 5) / 1000)), "by this computer's clock"); a.eq(whenText(0), "Date unknown"); a.eq(whenText(null), "Date unknown");
+    a.ok(/^Nov 2[345], 2026(?:,| at) \d{1,2}:\d\d (AM|PM)$/.test(whenText(Date.UTC(2026, 10, 24, 16, 5) / 1000)), "by this computer's clock"); a.eq(whenText(0), "Date unknown"); a.eq(whenText(null), "Date unknown");
     a.eq(pinText(at("2026-08-10")), "Aug 10, 2026", "a daily bar"); a.eq(pinText(at("2026-08-10", 9, 30)), "Aug 10, 2026, 09:30", "an intraday bar"); a.eq(pinText(null), "");
     const T = "2026-11-25";
     a.eq(J(pinFrom("", { t: 5 }, T)), J({ pin: null })); a.eq(J(pinFrom(" 2026-08-10 ", null, T)), J({ pin: { t: at("2026-08-10") } }));

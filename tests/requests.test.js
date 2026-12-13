@@ -41,6 +41,16 @@ function fakeFetch(value, ms, signal){
 }
 
 export default function(t){
+  t.test("FRED has its own timeout and keeps the provider on first and subsequent reads", async a => {
+    const f = fakeFetchImpl(url => url === "/api/health" ? { body: HEALTHY } : {
+      ms: 50, body: [], headers: { "X-CD-FRED": url.includes("DGS10") ? "api" : "csv-fallback" },
+    });
+    const src = createSource({ fetchImpl: f, timeout: 20, fredTimeout: 500 });
+    a.eq((await src.request({ api: "fred?id=DGS10" })).source, "FRED API");
+    a.eq((await src.request({ api: "fred?id=DGS2" })).source, "FRED CSV (API unavailable)");
+    a.ok((await src.request({ api: "quote?symbols=SPY" }).catch(e => e)).timeout);
+  });
+
   t.test("isAbortError recognises abortError() and fetch-style AbortError only", a => {
     a.ok(isAbortError(abortError()), "abortError()");
     const dom = new Error("x"); dom.name = "AbortError";

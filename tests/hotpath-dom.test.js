@@ -8020,6 +8020,20 @@ function item32(t){
       const w0 = env.dom.writes; T.repaintWatchTable(); a.eq(env.dom.writes - w0, 0);
       for(let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));
       a.eq(sparks().length, 1, "held: not asked again");
+      const input = env.$("#drawer").querySelector(".scr-search");
+      const search = text => {
+        input.value = text;
+        for(const f of input.listeners.input || []) f({ target:input });
+      };
+      search("tbx");
+      a.eq(T.watchTableInfo().order.join(), "TBX", "the matching symbol alone");
+      search("no such symbol");
+      a.eq(tbody.children.length, 0);
+      a.ok(env.$("#drawer").querySelector(".scr-csv").disabled, "no empty download");
+      search("");
+      a.eq(T.watchTableInfo().order.join(), syms.join());
+      a.eq(state.watch.join(), syms.join(), "the list is unchanged");
+      a.eq(sparks().length, 1, "local filters make no price requests");
       // Escape inside closes it
       const ev = { type: "keydown", key: "Escape", target: env.$("#drawer"), preventDefault(){}, stopPropagation(){} };
       for(const f of env.$("#drawer").listeners.keydown || []) f(ev);

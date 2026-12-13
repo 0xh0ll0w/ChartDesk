@@ -36,6 +36,10 @@ import news from "./news.test.js";
 import markets from "./markets.test.js";              // item 22
 import insights from "./insights.test.js";            // item 23
 import watchlists from "./watchlists.test.js";        // item 32
+import screener from "./screener.test.js";
+import explorer from "./explorer.test.js";
+import localSeries from "./local-series.test.js";
+import localSearch from "./local-search.test.js";
 import portfolio from "./portfolio.test.js";          // item 28
 import dividends from "./dividends.test.js";          // item 29
 import alerts from "./alerts.test.js";                // item 30
@@ -98,6 +102,10 @@ export const SUITES = [
   ["markets.test.js", markets],
   ["insights.test.js", insights],
   ["watchlists.test.js", watchlists],
+  ["screener.test.js", screener],
+  ["explorer.test.js", explorer],
+  ["local-series.test.js", localSeries],
+  ["local-search.test.js", localSearch],
   ["portfolio.test.js", portfolio],
   ["dividends.test.js", dividends],
   ["alerts.test.js", alerts],

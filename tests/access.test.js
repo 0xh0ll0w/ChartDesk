@@ -38,7 +38,12 @@ export default function(t){
   });
 
   t.test("access: outside a browser nothing is asked, and sync.js shares the one header object", async a => {
-    a.eq(await accessReady, "none");
+    const mode = await accessReady;
+    if(typeof location === "undefined" || !/^https?:$/.test(location.protocol)) a.eq(mode, "none");
+    else {
+      a.ok(["none","stored","ticket"].includes(mode));
+      a.eq(validToken(storeHeaders[ACCESS_HEADER]), mode !== "none", "the browser may already be unlocked");
+    }
     a.ok(STORE_HEADERS === storeHeaders, "sync.js sends what access.js holds");
     a.eq(STORE_HEADERS["X-ChartDesk"], "1");
   });
