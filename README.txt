@@ -19,7 +19,11 @@ See CHANGELOG.md for the complete list of changes.
 Quick start
 -----------
 1. Install Python 3.9 or newer from https://www.python.org/downloads/ (Windows: tick "Add python.exe to PATH").
-2. Unzip this ChartDesk folder anywhere you like, for example into Documents.
+   You also need a recent browser: Chrome or Edge 111+, Firefox 113+, or Safari 16.2+ on a Mac.
+2. Unzip this ChartDesk folder somewhere short and writable, for example Documents\ChartDesk or
+   C:\ChartDesk on Windows, ~/ChartDesk on a Mac or Linux. Avoid very deep folder paths, read-only
+   places such as Program Files, and running it from inside the zip preview: ChartDesk writes its
+   data into its own folder.
 3. Windows: double-click "Start ChartDesk (Windows).vbs".
    Mac: 1. Open Terminal. 2. Type  sh  (with a space). 3. Drag the starter file
    "Start ChartDesk (Mac).command" into the window and press Return.
@@ -36,7 +40,12 @@ the top bar): it makes a desktop shortcut on Windows and Linux, or adds ChartDes
 Applications folder on a Mac. The shortcut or app starts the server by itself when it is not
 running. Once it is made, the button leaves the top bar of ChartDesk's own window; Settings (the
 gear) > About > "Get the desktop app" opens the same dialog, which is also where you remove it.
-(Opened in an ordinary browser tab, the dialog can also install ChartDesk from the browser.)
+(Opened in an ordinary desktop Chrome or Edge tab on this same computer, the dialog can also
+install ChartDesk as a PWA from the browser. That install is desktop Chrome/Edge only: Firefox
+and Safari use a normal tab, and there is no phone or tablet install, because ChartDesk's server
+listens only on this computer, at 127.0.0.1. The narrow, one-column layout you may see in
+screenshots is for a narrow or split-screen window, or a touchscreen, on this computer; a phone
+on your Wi-Fi cannot open ChartDesk, and the server should not be exposed to your network.)
 
 On a Mac
 --------
@@ -66,6 +75,9 @@ What data ChartDesk uses
   This is not an official Yahoo service: data can be delayed (some exchanges by 10-20 minutes),
   incomplete or wrong. Macro series come from FRED (Federal Reserve Bank of St. Louis), live crypto
   prices from Coinbase's public feed. None of them needs an account or a key.
+- The Coinbase crypto stream is ON by default: while a crypto chart is on screen, your browser
+  connects directly to Coinbase and tells it which pair to stream. Turn it off in
+  Settings > Data > "Real-time crypto (Coinbase)"; crypto then uses ordinary polling.
 - Ordinary search terms and symbols used for quotes can reach Yahoo. In Change symbol, an
   @ lookup stays local. Opening a result can refresh its chart. File previews stay on this device.
   ChartDesk has no account, analytics or advertising and never places orders.
@@ -76,6 +88,10 @@ What data ChartDesk uses
 
 What is stored, and where
 -------------------------
+Do not share, email or upload this ChartDesk folder after you have used it: its userdata folder
+(below) holds your watchlists, portfolio and notes, and any keys you added (keys.json) plus the
+secret access-token. To give ChartDesk to someone else, send a fresh download, or a copy with
+the userdata folder removed. The same goes for an exported backup that includes keys.
 Everything stays on this computer:
 - In this folder, userdata\ (created when you first use ChartDesk):
     userdata.json   your watchlists, settings, drawings, indicators, layouts, alerts, portfolio

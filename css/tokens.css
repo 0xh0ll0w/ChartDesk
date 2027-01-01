@@ -46,6 +46,7 @@
      blur). 82%, not the plan's ~70%: at 70% the secondary text over a solid orange candle body
      (Dark, blue/orange) read 3.9:1; at 82% every legend text pair is 4.5:1 (tertiary 3:1) over any
      candle body in every theme and scheme (tools/contrast.mjs "legend" pairs) */
+  --legend-bg:var(--chart-bg); /* fallback for browsers without color-mix: opaque, still readable */
   --legend-bg:color-mix(in srgb, var(--chart-bg) 82%, transparent);
   /* opacities of the translucent chart colours (volume, area, baseline, MACD histogram) */
   --vol-alpha:.45; --vol-ext-alpha:.225; --area-alpha-top:.28; --area-alpha-bottom:.02;

@@ -321,14 +321,16 @@ class UserDataStore:
         """(bytes | None, recovered backup name | None)."""
         try:
             with open(self.path, "rb") as f:
-                data = f.read()
+                data = f.read(16 * 1024 * 1024 + 1)
         except FileNotFoundError:
             return None, None
         try:
+            if len(data) > 16 * 1024 * 1024:
+                raise ValueError("file too large")
             obj = json.loads(data.decode("utf-8"))
             if not isinstance(obj, dict):
                 raise ValueError("not an object")
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             name = self._event_name_locked("unreadable")
             os.makedirs(self.backup_dir, exist_ok=True)
             os.replace(self.path, os.path.join(self.backup_dir, name))   # kept, never deleted

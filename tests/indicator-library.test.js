@@ -497,6 +497,10 @@ export default function(t){
     a.near(annualFactor("1wk", eq), Math.sqrt(52), 1e-12); a.near(annualFactor("1mo", eq), Math.sqrt(12), 1e-12);
     a.near(annualFactor("5m", eq), Math.sqrt(252 * 78), 1e-9, "78 five-minute bars a US session"); a.near(annualFactor("60m", { instrumentType: "FUTURE" }), Math.sqrt(252 * 23), 1e-9);
     a.near(annualFactor("1h", { instrumentType: "CRYPTOCURRENCY" }), Math.sqrt(365 * 24), 1e-9);
+    const nse = { instrumentType: "EQUITY", currentTradingPeriod: { regular: { start: 0, end: 375 * 60 } } };
+    a.near(annualFactor("5m", nse), Math.sqrt(252 * 75), 1e-9, "NSE's 375-minute session from the meta, not the US 390");
+    const early = { instrumentType: "EQUITY", currentTradingPeriod: { regular: { start: 0, end: 210 * 60 } } };
+    a.near(annualFactor("5m", early), Math.sqrt(252 * 78), 1e-9, "an early close's session is not the ordinary day: US 390");
     // the tracker's parameters for the bars on screen
     const ctx = { interval: "1d", meta: eq, project: t => "2025-03-01" };
     a.eq(calcParamsOf(newInstance("pivots", []), ctx).per, "month"); a.eq(calcParamsOf(newInstance("pivots", [], { params: { per: "day" } }), ctx).per, "day");

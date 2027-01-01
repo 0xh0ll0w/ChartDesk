@@ -1,7 +1,1 @@
-{
-  "name": "chartdesk",
-  "private": true,
-  "license": "AGPL-3.0-only",
-  "type": "module",
-  "description": "No dependencies and no build step. This file only tells Node that js/ and tests/ are ES modules (node tests/run.mjs)."
-}
+{"description":"No dependencies and no build step. This file only tells Node that js/ and tests/ are ES modules (node tests/run.mjs).","engines":{"node":">=18"},"license":"AGPL-3.0-only","name":"chartdesk","private":true,"scripts":{"start":"python3 start-server.py","test":"node tests/run.mjs"},"type":"module","version":"2.1.0"}

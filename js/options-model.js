@@ -30,11 +30,15 @@
    - Max pain: the listed strike where the options open now would be worth least in total at expiry (a tie:
      the one nearest the price, then the lower).
    - "The nearest four expirations": today's stays until EXPIRY_GRACE after 16:00 (ETF options trade to
-     16:15). Holidays and early closes are not known. */
+     16:15). Holidays and early closes are not known. The 16:00 is exchange-local: the offset used is
+     the exchange zone's offset AT the expiry (the answer's exchangeTimezoneName, via Intl), not the
+     offset on the day the answer was fetched, so an expiry across a daylight-saving change ends at
+     the right instant. Partial: exchanges whose options close before 16:00 local (e.g. NSE 15:30)
+     are not known from the answer, so their expiry is still taken as 16:00 local. */
 import { fmtPrice, fmtPct, fmtDay, fmtDayKey, DASH } from "./format.js";
 import { barsAhead } from "./events.js";
 import { hasExtendedPeriods } from "./extended.js";
-import { IV_SECONDS } from "./time.js";
+import { IV_SECONDS, offsetFnFor } from "./time.js";
 
 /** The kinds it is asked for (keystats-model.js instrumentKind). Crypto, indices, futures, FX, funds: never. */
 export const OPTION_KINDS = ["equity", "etf"];
@@ -57,9 +61,17 @@ const count = v => fin(v) && v >= 0 ? Math.round(v) : null;
 const dayNo = (ts, off) => Math.floor((ts + off) / DAY);
 /** "2026-11-27" of an expiration (midnight UTC, s). */
 export const expiryDay = e => new Date(e * 1000).toISOString().slice(0, 10);
-/** When trading in an expiration ends (s): 16:00 exchange time on its day. */
-export const expiryClose = (e, off) => e + CLOSE_S - off;
-export const expired = (e, off, nowMs) => nowMs / 1000 >= expiryClose(e, off) + EXPIRY_GRACE;
+/** When trading in an expiration ends (s): 16:00 exchange time on its day. `tz` (the exchange's
+    IANA zone, when the answer gave one): its offset at the expiry itself, so a daylight-saving
+    change between now and then does not move the close by an hour; else the fixed `off`. */
+export function expiryClose(e, off, tz = null){
+  if(!tz) return e + CLOSE_S - off;
+  const offAt = offsetFnFor({ exchangeTimezoneName: tz, gmtoffset: off });
+  let at = e + CLOSE_S - off;
+  at = e + CLOSE_S - offAt(at);
+  return e + CLOSE_S - offAt(at);
+}
+export const expired = (e, off, nowMs, tz = null) => nowMs / 1000 >= expiryClose(e, off, tz) + EXPIRY_GRACE;
 
 function contract(c, sessionDay, off){
   if(!c || typeof c !== "object") return null;
@@ -96,11 +108,12 @@ export function parseChain(data){
   }
   const state = typeof q.marketState === "string" ? q.marketState.toUpperCase() : null;
   return { symbol: String(r.underlyingSymbol || q.symbol || "").toUpperCase(), spot, spotAt, off,
+           tz: typeof q.exchangeTimezoneName === "string" && q.exchangeTimezoneName ? q.exchangeTimezoneName : null,
            closed: state ? state !== "REGULAR" : null, sessionDay: day == null ? null : new Date(day * DAY * 1000).toISOString().slice(0, 10),
            expiries, expiry: pos(o?.expirationDate), rows: [...byStrike.values()].sort((a, b) => a.strike - b.strike) };
 }
 /** The nearest expirations that have not expired. */
-export const nearest = (expiries, off, nowMs, n = EXPIRIES) => (expiries || []).filter(e => !expired(e, off, nowMs)).slice(0, n);
+export const nearest = (expiries, off, nowMs, n = EXPIRIES, tz = null) => (expiries || []).filter(e => !expired(e, off, nowMs, tz)).slice(0, n);
 
 /* ---------------- the figures ---------------- */
 /** The at-the-money row, or null. */
@@ -168,7 +181,7 @@ export function chainFigures(chain){
   const ivs = row ? [row.call.iv, row.put.iv].filter(v => v != null) : [];
   let iv = ivs.length ? ivs.reduce((a, b) => a + b, 0) / ivs.length : null, ivEst = false;
   if(iv == null && atm && expiry != null && spotAt != null){
-    const left = expiryClose(expiry, off) - spotAt;
+    const left = expiryClose(expiry, off, chain.tz) - spotAt;
     if(left >= 3600) iv = straddleVol(spot, atm.strike, straddle, left / (365 * DAY));
     ivEst = iv != null;
   }
@@ -259,7 +272,7 @@ export const optionsWanted = ({ kind, ratio = false } = {}) => !ratio && OPTION_
 /** The expiration shown for an entry {expiries, off, chosen}: the one chosen while it is among the nearest,
     else the nearest (null: none). */
 export function shownExpiry(e, nowMs){
-  const list = nearest(e?.expiries, e?.off ?? 0, nowMs);
+  const list = nearest(e?.expiries, e?.off ?? 0, nowMs, EXPIRIES, e?.tz ?? null);
   return list.includes(e?.chosen) ? e.chosen : list[0] ?? null;
 }
 /** What to ask for now for the entry {expiries, off, chosen, chains: Map(expiry -> {at}), tried, inflight,
@@ -287,7 +300,7 @@ export function optionsDue(e, now, { visit = false } = {}){
 export function moveBand({ chain, figures, at, now, open = null, stamp = "" }){
   const m = figures?.move;
   if(!m || chain?.expiry == null) return { why: "Not drawn: no implied move for this expiration." };
-  if(expired(chain.expiry, chain.off, now)) return { why: "Not drawn: these options have expired." };
+  if(expired(chain.expiry, chain.off, now, chain.tz)) return { why: "Not drawn: these options have expired." };
   if(openedSince(at, open, now)) return { why: "Not drawn: these prices are from before the session opened. Refresh them." };
   const aged = !!stamp && !chain.closed && now - at >= AGED_MS;
   return { spot: chain.spot, lo: m.lo, hi: m.hi, day: expiryDay(chain.expiry),

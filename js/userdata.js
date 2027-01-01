@@ -67,7 +67,7 @@ import { STRIP_DEFAULT } from "./markets-model.js";      // item 22
 import { cleanAlertList, cleanAlertLog, alertOrder, logKey, logOrder, alertParts, joinState, joinRule } from "./alerts-model.js";   // item 30
 import { cleanNotes, cleanTheses, noteOrder } from "./notes-model.js";   // item 34
 import { TYPE_IDS } from "./chart-types.js";             // item 38
-import { cleanLayoutState, cleanSavedLayouts, cleanCellSpec, layoutOrder, CELL_VIEW_KEYS } from "./cells-model.js";   // item 39 part 2
+import { cleanLayoutState, cleanSavedLayouts, droppedLayouts, cleanCellSpec, layoutOrder, CELL_VIEW_KEYS } from "./cells-model.js";   // item 39 part 2
 import { GUEST_WATCH } from "./welcome-model.js";       // item 52 fix round 1: the guest edition's defaults
 
 export const SCHEMA = 2;
@@ -250,7 +250,7 @@ export function defaultDoc({ guest = false } = {}){
 const cleanSymbols = arr => {
   const out = [];
   for(const s of Array.isArray(arr) ? arr : []){
-    const v = typeof s === "string" ? s.trim() : "";
+    const v = typeof s === "string" ? s.trim().toUpperCase() : "";   // one spelling: "aapl" and "AAPL" are one symbol
     if(SYMBOL_RE.test(v) && !out.includes(v)) out.push(v);
   }
   return out;
@@ -786,7 +786,7 @@ export function reconcile({ local, server, base }){
 
 /* ---------- backups: import validation and a summary for the confirm step ---------- */
 
-export function summaryOf(doc){
+export function summaryOf(doc, raw = null){   // raw: the imported file, to count what cleaning dropped
   const lists = doc.watchlists.length;
   const symbols = doc.watchlists.reduce((n, w) => n + flatSymbols(w).length, 0);
   const drawingSymbols = Object.keys(doc.drawings).length;
@@ -795,7 +795,9 @@ export function summaryOf(doc){
   return { updatedAt: doc.updatedAt, lists, symbols, drawingSymbols, drawings,
            transactions: doc.portfolio.transactions.length, alerts: doc.alerts.length, notes,
            theses: Object.keys(doc.theses).length,                                              // item 34
-           layouts: doc.layouts.length };
+           layouts: doc.layouts.length,
+           layoutsDropped: raw ? droppedLayouts(raw.layouts) : 0,
+           alertsDropped: raw && Array.isArray(raw.alerts) ? Math.max(0, raw.alerts.length - doc.alerts.length) : 0 };
 }
 
 /** Check a parsed backup file before anything is replaced.
@@ -830,7 +832,7 @@ export function checkBackup(obj){
     if(!Object.keys(keys).length) keys = null;
   }
   const doc = normalizeDoc(obj);
-  return { ok: true, doc, keys, summary: summaryOf(doc) };
+  return { ok: true, doc, keys, summary: summaryOf(doc, obj) };
 }
 
 /** "chartdesk-backup-2026-11-14.json" (local date). */

@@ -28,7 +28,7 @@ const KINDS = {
   "foreign listings": { "VOD.L": "LSE:VOD", "BP.L": "LSE:BP.", "RR.L": "LSE:RR.", "RY.TO": "TSX:RY", "RCI-B.TO": "TSX:RCI.B", "SIG.V": "TSXV:SIG", "0700.HK": "HKEX:700",
                         "9988.HK": "HKEX:9988", "7203.T": "TSE:7203", "SAP.DE": "XETR:SAP", "MC.PA": "EURONEXT:MC",
                         "ASML.AS": "EURONEXT:ASML", "NESN.SW": "SIX:NESN", "BHP.AX": "ASX:BHP", "ENI.MI": "MIL:ENI",
-                        "SAN.MC": "BME:SAN", "RELIANCE.NS": "NSE:RELIANCE", "005930.KS": "KRX:005930", "2330.TW": "TWSE:2330",
+                        "SAN.MC": "BME:SAN", "RELIANCE.NS": "NSE:RELIANCE", "RELIANCE.BO": "BSE:RELIANCE", "005930.KS": "KRX:005930", "2330.TW": "TWSE:2330",
                         "EQNR.OL": "OSL:EQNR", "ERIC-B.ST": "OMXSTO:ERIC_B" },
 };
 const ALL = Object.assign({}, ...Object.values(KINDS));
@@ -51,7 +51,8 @@ export default function(t){
     // the table's own entries are exactly the verified indices and futures, and every suffix's exchange is one of them
     a.eq(Object.keys(TV_NAMES).length, 29, "17 indices and rates, 12 futures");
     for(const [y, tv] of Object.entries(TV_NAMES)) a.eq(ALL[y], tv, `TV_NAMES ${y} is a verified spelling`);
-    a.eq(Object.keys(TV_SUFFIX).sort().join(), "AS,AX,DE,HK,KS,L,MC,MI,NS,OL,PA,ST,SW,T,TO,TW,V");
+    a.eq(Object.keys(TV_SUFFIX).sort().join(), "AS,AX,BO,DE,HK,KS,L,MC,MI,NS,OL,PA,ST,SW,T,TO,TW,V");
+    a.eq(fromTradingView("BSE:RELIANCE"), "RELIANCE.BO", ".BO reads back from BSE:"); a.eq(fromTradingView("NSE:RELIANCE"), "RELIANCE.NS");
     // lower case and spaces as a list might hold them: the same
     a.eq(tvSymbol(" brk-b "), "BRK.B"); a.eq(tvSymbol("gc=f"), "COMEX:GC1!");
   });

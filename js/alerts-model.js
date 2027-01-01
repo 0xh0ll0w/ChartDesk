@@ -149,13 +149,14 @@ export function normAlert(raw){
   p.dir = rule.dirs.includes(p.dir) ? p.dir : rule.dirs[0];
   for(const [name, spec] of Object.entries(rule.params)){
     if(spec.choices) p[name] = spec.choices.includes(p[name]) ? p[name] : spec.def;
-    else if(spec.min != null) p[name] = Math.round(numOr(p[name], spec.def));
+    else if(spec.min != null) p[name] = Math.max(spec.min, Math.min(spec.max ?? Infinity, Math.round(numOr(p[name], spec.def))));
     else if(spec.id) p[name] = typeof p[name] === "string" ? p[name] : null;
     else if(spec.date) p[name] = isDay(p[name]) ? p[name] : null;
     else if(spec.flag) p[name] = p[name] === true;
   }
   a.params = p;
   a.value = rule.value ? numOr(a.value, rule.value.def) : null;
+  if(fin(a.value) && rule.value) a.value = Math.max(rule.value.min ?? -Infinity, Math.min(rule.value.max ?? Infinity, a.value));
   a.note = typeof a.note === "string" ? a.note.slice(0, NOTE_MAX) : "";
   a.enabled = a.enabled !== false;
   a.repeat = repeatsOf(a.kind).includes(a.repeat) ? a.repeat : "once";
@@ -176,7 +177,9 @@ export function normAlert(raw){
 }
 /** Item 10's document: the `alerts` list cleaned for the merge (pure, idempotent): objects only,
     each with a unique string id (one is given when missing: "a<n>"), in a canonical order
-    (createdAt, then id), so two copies with the same alerts are equal. Other fields as they are. */
+    (createdAt, then id), so two copies with the same alerts are equal. Other fields as they are.
+    At most ALERT_MAX: an imported / merged list over the cap keeps the NEWEST ALERT_MAX by that
+    same order (createdAt, then id), deterministically, so import cannot bypass the dialog's cap. */
 export function cleanAlertList(arr){
   const out = [], ids = new Set();
   for(const x of Array.isArray(arr) ? arr : []){
@@ -186,7 +189,8 @@ export function cleanAlertList(arr){
     ids.add(id);
     out.push({ ...x, id });
   }
-  return out.sort(alertOrder);
+  const sorted = out.sort(alertOrder);
+  return sorted.length > ALERT_MAX ? sorted.slice(sorted.length - ALERT_MAX) : sorted;
 }
 export function alertOrder(a, b){
   const x = fin(a.createdAt) ? a.createdAt : 0, y = fin(b.createdAt) ? b.createdAt : 0;
@@ -324,14 +328,14 @@ export function liveBars(bars, live){
 }
 /** The value of moving average `type` ("sma" | "ema") of `n` closes at the last bar, or null. */
 export function lastMa(bars, type, n){
-  if(!Array.isArray(bars) || bars.length < n) return null;
+  if(!Array.isArray(bars) || !Number.isInteger(n) || n <= 0 || bars.length < n) return null;
   const tr = track(type === "ema" ? "ema" : "sma", bars, { n });
   const v = tr.vals[bars.length - 1];
   return fin(v) ? v : null;
 }
 /** Wilder RSI(n) of the closes at the last bar (indicators.js, the chart's own), or null. */
 export function lastRsi(bars, n){
-  if(!Array.isArray(bars) || bars.length < n + 1) return null;
+  if(!Array.isArray(bars) || !Number.isInteger(n) || n <= 0 || bars.length < n + 1) return null;
   const v = track("rsi", bars, { n }).vals[bars.length - 1];
   return fin(v) ? v : null;
 }
@@ -806,7 +810,7 @@ export function measure(a, inp = {}){
     case "rsi": {
       if(!Array.isArray(inp.bars)) return { ok: false, why: "waiting for daily closes" };
       const r = lastRsi(inp.bars, a.params.n);
-      if(r == null) return { ok: false, why: `fewer than ${a.params.n + 1} daily closes` };
+      if(r == null) return { ok: false, why: "RSI not available (too few or flat daily closes)" };
       return { ok: true, zone: cross(r, a.value), input: r, ref: a.value };
     }
     case "hilo": {

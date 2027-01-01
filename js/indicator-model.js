@@ -148,8 +148,11 @@ const GUIDE = (price, style = "dashed") => ({ price, style });
 /** Interval -> minutes of one bar (null: daily or longer). */
 const ivMinutes = iv => { const m = /^(\d+)m$/.exec(String(iv || "")); if(m) return +m[1]; const h = /^(\d+)h$/.exec(String(iv || "")); return h ? 60 * h[1] : null; };
 /** The square root of the bars in a year on bars of `interval` (rolling volatility's annualisation): days a year 252
-    (crypto 365), weeks 52, months 12; an intraday bar the minutes of a trading day over its own (US stocks 390, futures
-    and FX 1,380, crypto 1,440). */
+    (crypto 365), weeks 52, months 12; an intraday bar the minutes of a trading day over its own. The session length
+    is the chart meta's own regular session when it gives one (currentTradingPeriod: NSE 375 minutes, LSE 510, not
+    the US 390), taken only in a plausible ordinary range (300-720: an early close's short session, US 210, is not
+    the ordinary day and falls back); else US stocks 390, futures and FX 1,380, crypto 1,440. Partial: a lunch
+    break inside the session (e.g. Tokyo) still counts in the meta's span, as it does in the bars' spacing. */
 export function annualFactor(interval, meta){
   const type = String(meta?.instrumentType || "").toUpperCase(), crypto = type === "CRYPTOCURRENCY", day24 = type === "FUTURE" || type === "CURRENCY";
   const days = crypto ? 365 : 252, iv = String(interval || "1d");
@@ -158,7 +161,13 @@ export function annualFactor(interval, meta){
   if(iv === "3mo") return Math.sqrt(4);
   const m = ivMinutes(iv);
   if(!m) return Math.sqrt(days);
-  return Math.sqrt(days * (crypto ? 1440 : day24 ? 1380 : 390) / m);
+  let session = crypto ? 1440 : day24 ? 1380 : 390;
+  const reg = meta?.currentTradingPeriod?.regular;
+  if(!crypto && !day24 && Number.isFinite(reg?.start) && Number.isFinite(reg?.end)){
+    const mins = (reg.end - reg.start) / 60;
+    if(mins >= 300 && mins <= 720) session = mins;
+  }
+  return Math.sqrt(days * session / m);
 }
 /** Pivot points' "Auto" period (TradingView's): minutes up to 15 -> the prior day, longer intraday bars -> the prior
     week, daily bars -> the prior month, weekly and monthly bars -> the prior year. */

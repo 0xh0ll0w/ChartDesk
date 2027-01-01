@@ -124,7 +124,7 @@ class RSI extends Tracker {
     }
     this.ag = ag; this.al = al;
   }
-  value(i){ if(i < this.p.n) return null; return this.al === 0 ? 100 : 100 - 100/(1 + this.ag/this.al); }
+  value(i){ if(i < this.p.n) return null; return this.al === 0 ? (this.ag === 0 ? null : 100) : 100 - 100/(1 + this.ag/this.al); }   // flat: no RSI, not 100
 }
 /* MACD: EMA(f) − EMA(s) of the closes (each seeded with the first close), signal = EMA(sig) of
    that line (seeded with its first value), histogram = line − signal. Emitted from bar s−1. */
@@ -538,7 +538,7 @@ function rsiStep(t, i, n){
     else { ag = (ag * (n - 1) + g) / n; al = (al * (n - 1) + l) / n; }
   }
   t.ag[i] = ag; t.al[i] = al;
-  return i < n ? null : al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+  return i < n ? null : al === 0 ? (ag === 0 ? null : 100) : 100 - 100 / (1 + ag / al);   // flat: null, as the RSI tracker
 }
 /** Stochastic RSI (TradingView's: the stochastic of RSI(rsi) over `stoch` bars, smoothed by SMA(k) = %K, then
     SMA(d) of %K = %D). */
@@ -548,7 +548,7 @@ class SRSI extends Arr {
     const n = this.p.stoch;
     this.r[i] = rsiStep(this, i, this.p.rsi);
     let raw = null;
-    if(i - n + 1 >= this.p.rsi){ const hh = hiOf(this.r, i - n + 1, i), ll = loOf(this.r, i - n + 1, i); raw = hh === ll ? null : 100 * (this.r[i] - ll) / (hh - ll); }
+    if(this.r[i] != null && i - n + 1 >= this.p.rsi){ const hh = hiOf(this.r, i - n + 1, i), ll = loOf(this.r, i - n + 1, i); raw = hh === ll ? null : 100 * (this.r[i] - ll) / (hh - ll); }
     this.raw[i] = raw;
     this.kk[i] = smaAt(this.raw, i, this.p.k);
   }

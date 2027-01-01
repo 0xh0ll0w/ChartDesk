@@ -113,6 +113,13 @@ export default function(t){
     // gains/losses: +1 +1 -1 +1; seed ag=1 al=0 -> 100; then ag=.5 al=.5 -> 50; ag=.75 al=.25 -> 75
     a.series(rsiOf(bars([1, 2, 3, 2, 3]), 2), times(2, 4), [100, 50, 75], 1e-9);
   });
+  t.test("RSI of a flat series is null, not 100; a rising-only series is 100", a => {
+    a.eq(rsiOf(bars(Array(20).fill(10)), 14).length, 0, "no points: flat");
+    a.eq(track("rsi", bars(Array(20).fill(10)), { n: 14 }).vals[19], null);
+    a.eq(track("srsi", bars(Array(40).fill(10)), { rsi: 14, stoch: 14, k: 3, d: 3 }).vals.k[39], null, "stochastic RSI of flat: null, not NaN");
+    const up = rsiOf(bars([1, 2, 3, 4, 5]), 2);
+    a.eq(up[up.length - 1].value, 100, "gains only: 100");
+  });
   t.test("RSI 14 output starts at bar 14", a => {
     const r = rsiOf(bars(Array.from({ length: 20 }, (_, i) => 10 + Math.sin(i))), 14);
     a.eq(r.length, 6); a.eq(r[0].time, day(14));

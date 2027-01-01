@@ -13,7 +13,7 @@
      printed Yahoo's float32 noise, 7060.3301 for ^GSPC's 7,060.33), indicators to the price's decimals plus two; an
      empty cell where a value is missing (an indicator warming up).
    - CSV: comma-separated, CRLF line ends, a UTF-8 byte order mark (Excel opens it as UTF-8), RFC 4180 quoting; TSV
-     (the clipboard): tab-separated, no mark. A text cell that would start a formula (= + - @) gets a leading quote. */
+     (the clipboard): tab-separated, no mark. A text cell that would start a formula (= + - @ | %, after any leading space or control character) gets a leading quote. */
 import { dateStr } from "./time.js";
 import { DAILY_INTERVALS } from "./state.js";
 import { kindOf, defaultParams } from "./indicator-model.js";          // item 36 part 2: the kinds' default parameters
@@ -143,7 +143,9 @@ export function exportTable({ bars, interval, scope = "all", range = null, oneVa
 const PLAIN_NUMBER = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i;
 function cell(v, sep){
   let s = String(v ?? "");
-  if(/^[=+\-@]/.test(s) && !PLAIN_NUMBER.test(s)) s = "'" + s;
+  // a formula start after leading spaces / control characters counts too (spreadsheets trim them),
+  // as do the | and % starts some of them take; a whole plain number stays a number
+  if(/^[\s\u0000-\u001f\u007f]*[=+\-@|%]/.test(s) && !PLAIN_NUMBER.test(s.trim())) s = "'" + s;
   if(sep === "\t") return s.replace(/[\t\r\n]+/g, " ");
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }

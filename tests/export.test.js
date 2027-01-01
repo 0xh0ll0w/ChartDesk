@@ -108,6 +108,9 @@ export default function(t){
     // text that starts with "-" and a digit is guarded (Excel reads "-5% losers" as a formula)
     const g = { header: ["v"], rows: [["-1.5"], ["-0.0005"], ["-12"], ["-1e+21"], ["-5% losers"], ["-2+3+cmd|' /C calc'!A0"], ["-1.5.2"], ["- 3"], ["-.5"]] };
     a.eq(tsvText(g).split("\r\n").slice(1, -1).join("|"), "-1.5|-0.0005|-12|-1e+21|'-5% losers|'-2+3+cmd|' /C calc'!A0|'-1.5.2|'- 3|'-.5");
+    const g2 = { header: ["v"], rows: [[" =SUM(A1)"], ["\t+2+2"], ["\u0001@SUM(A1)"], ["|calc"], ["%1"], ["  -5% losers"], [" -1.5"], ["hello"]] };
+    a.eq(tsvText(g2).split("\r\n").slice(1, -1).join("|"), "' =SUM(A1)|' +2+2|'\u0001@SUM(A1)|'|calc|'%1|'  -5% losers| -1.5|hello",
+         "a formula start after leading space/control, and | / %, are guarded; a plain number is not");
     a.eq(cellNum(-0.00049, 4), "-0.0005"); a.eq(cellPrice(-1234.5678, 2), "-1234.568", "the number cells keep the plain form the guard lets through");
   });
 

@@ -80,8 +80,11 @@ export default function(t){
          "\u{1F514} A · 8:01 AM\n\u{1F514} B · 9:30 AM — two lines");
     a.eq(telegramText([], words), ""); a.eq(telegramText(null, words), ""); a.eq(telegramText([{ at: 0 }], words), "");
     const long = telegramText(Array.from({ length: 200 }, (_, i) => ({ text: "X".repeat(40) + i, at: 0 })), words);
-    a.eq(long.length, TG_TEXT_MAX); a.ok(long.endsWith("…"));
+    a.eq([...long].length, TG_TEXT_MAX, "code points (the bell is two UTF-16 units)"); a.ok(long.endsWith("…"));
     a.eq(TG_TEXT_MAX, 3500, "server/keys.py SEND_TEXT_MAX");
+    const emoji = telegramText([{ text: "\u{1F600}".repeat(4000), at: 0 }], words);
+    a.eq([...emoji].length, TG_TEXT_MAX, "truncated by code points");
+    a.ok(emoji.endsWith("…") && !/[\uD800-\uDBFF]$/.test(emoji.slice(0, -1)), "no lone surrogate before the ellipsis");
   });
 
   t.test("item 52: Settings > Alerts' Telegram switch: off by default, in the document, its hint follows the key store", a => {

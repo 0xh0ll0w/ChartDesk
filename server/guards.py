@@ -138,6 +138,21 @@ def state_change_allowed(headers, port):
 
 
 PRIVATE_DIRS = ("userdata", "__pycache__")
+# Fix (audit): static serving is an allowlist, not a denylist — only the app's own assets are
+# public. Source (server/, tests/, launch/), docs, images and any file a user drops into the
+# folder (e.g. an exported backup) are never served without the access token routes.
+PUBLIC_FILES = frozenset({"index.html", "offline.html", "sw.js", "manifest.webmanifest"})
+PUBLIC_DIRS = frozenset({"css", "js", "vendor", "icons"})
+
+
+def public_segments(segs):
+    if not segs:
+        return True                      # "/" -> index.html
+    if len(segs) == 1:
+        return segs[0].lower() in PUBLIC_FILES
+    if segs[0].lower() == "tests":
+        return "/".join(segs).lower() in ("tests/indicators.html", "tests/indicators.page.js")
+    return segs[0].lower() in PUBLIC_DIRS
 
 
 def private_segments(segs):
@@ -158,7 +173,7 @@ def static_path_allowed(path):
     segs = [s for s in route.replace("\\", "/").split("/") if s]
     if any(":" in s or "~" in s or s[-1] in ". " for s in segs):
         return False
-    return not private_segments(segs)
+    return public_segments(segs) and not private_segments(segs)
 
 
 def static_file_allowed(fs_path, root):
@@ -176,7 +191,7 @@ def static_file_allowed(fs_path, root):
     segs = rel.replace("\\", "/").split("/")
     if segs[0] == os.pardir or os.path.isabs(rel):
         return False
-    return not private_segments(segs)
+    return public_segments(segs) and not private_segments(segs)
 
 
 # ---- localhost -> 127.0.0.1 carry-over page -------------------------------------------------

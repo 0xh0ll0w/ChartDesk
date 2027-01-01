@@ -64,7 +64,7 @@ import { announceSoon } from "./announce.js";
 import { initPortfolioForms, openTxDialog, openImportDialog, isPortfolioDialogOpen, closePortfolioDialog } from "./portfolio-forms.js";
 import { buildBook, portfolioView, sortRows, parseSort, nextSort, POSITION_COLUMNS, allocation, donutPaths, ALLOC_VIEWS,
          equityCurve, tradeItems, tradeTip, avgCostLine, positionReadout, money, signedPct, trimNum, TX_LABEL, TAX_NOTE,
-         sortTxs, cashOf, newId, openSymbols, normTx, missingSplits, rememberMapping, typeWord, cleanAccountName, sameAccount, ACCOUNT_NAME_MAX,
+         sortTxs, cashOf, newId, openSymbols, normTx, missingSplits, rememberMapping, typeWord, cleanAccountName, sameAccount, ACCOUNT_NAME_MAX, currencyOfSymbol,
          txErrors } from "./portfolio-model.js";
 import { dividendModel, dividendTx, recordedBefore } from "./dividends-model.js";
 import { mountDividends, paintDividends } from "./portfolio-dividends.js";
@@ -78,6 +78,16 @@ const fmtMoney = (v, opts = {}) => money(v, { fmt: (x, d) => fmtNum(x, d), ...op
     figure is in the row's name and tooltip, and in the table). */
 const fmtMoneyShort = (v, opts = {}) => money(v, { ...opts, fmt: (x, d) => x >= 1e6 ? (x / 1e6).toFixed(2) + "M" : x >= 1e5 ? (x / 1e3).toFixed(1) + "K"
                                                       : fmtNum(x, x >= 100 ? 0 : d) });
+/** A summary total in its own currency: the one currency when there is one; segregated
+    ("₹1,000.00 + $200.00") when positions mix currencies, never a mixed sum labelled "$".
+    `pick` reads the figure from the summary / a byCurrency bucket. */
+function fmtTotal(s, pick, opts = {}){
+  if(!s.mixedCurrencies) return fmtMoney(pick(s), { ...opts, currency: s.currencies?.[0] });
+  return s.currencies.map(code => fmtMoney(pick(s.byCurrency[code]), { ...opts, currency: code })).join(" + ");
+}
+/** The currency to label an unsegregated figure (total value, cash, the curve): the one currency,
+    "" (no symbol) when mixed, undefined ($) when there are no positions. */
+const totalCurrency = s => s.mixedCurrencies ? "" : s.currencies?.[0];
 const signCls = v => !fin(v) || Number(Math.abs(v).toFixed(2)) === 0 ? "" : v > 0 ? "up" : "down";
 const todayStr = (d = new Date(Date.now())) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** Measurement hook (tests, the checker). */
@@ -415,24 +425,25 @@ function paint(m){
   if(dom.eye.dataset.tipText !== eyeTip){ dom.eye.dataset.tipText = eyeTip; setTip(dom.eye, eyeTip); }
   // notes: prices still coming, an oversell
   const notes = [];
+  if(s.mixedCurrencies) notes.push(`Positions are in ${s.currencies.map(c => s.byCurrency[c].symbol).join(" and ")}: totals are shown per currency and are not converted; cash and the total value add them without a currency symbol.`);
   if(s.unpriced) notes.push(`${s.unpriced} position${s.unpriced === 1 ? "" : "s"} without a price yet; ${s.unpriced === 1 ? "it is" : "they are"} left out of the totals.`);
   if(book.issues.size) notes.push([...book.issues.values()][0] + (book.issues.size > 1 ? ` (and ${book.issues.size - 1} more)` : ""));
   setText(dom.note, notes.join(" "));
   if(dom.note.hidden !== !notes.length) dom.note.hidden = !notes.length;
   // summary
   const S = dom.sum, has = book.count > 0;
-  setText(S.value.dd, has ? fmtMoney(s.value) : "—");
-  setText(S.day.dd, s.dayPL != null ? `${fmtMoney(s.dayPL, { sign: true })} (${signedPct(s.dayPct, 2)})` : "—");
+  setText(S.value.dd, has ? fmtMoney(s.value, { currency: totalCurrency(s) }) : "—");
+  setText(S.day.dd, s.dayPL != null ? `${fmtTotal(s, b => b.dayPL, { sign: true })} (${signedPct(s.dayPct, 2)})` : "—");
   setCls(S.day.dd, "num " + signCls(s.dayPL));
-  setText(S.unreal.dd, s.unrealized != null ? `${fmtMoney(s.unrealized, { sign: true })} (${signedPct(s.unrealizedPct)})` : "—");
+  setText(S.unreal.dd, s.unrealized != null ? `${fmtTotal(s, b => b.unrealized, { sign: true })} (${signedPct(s.unrealizedPct)})` : "—");
   setCls(S.unreal.dd, "num " + signCls(s.unrealized));
-  setText(S.real.dd, has ? fmtMoney(s.realizedYTD, { sign: true }) : "—");
+  setText(S.real.dd, has ? fmtTotal(s, b => b.realizedYTD, { sign: true }) : "—");
   setCls(S.real.dd, "num " + signCls(s.realizedYTD));
-  setText(S.st.dd, has ? fmtMoney(s.realizedYTDst, { sign: true }) : "—");
-  setText(S.lt.dd, has ? fmtMoney(s.realizedYTDlt, { sign: true }) : "—");
-  setText(S.realAll.dd, has ? fmtMoney(s.realizedAll, { sign: true }) : "—");
+  setText(S.st.dd, has ? fmtTotal(s, b => b.realizedYTDst, { sign: true }) : "—");
+  setText(S.lt.dd, has ? fmtTotal(s, b => b.realizedYTDlt, { sign: true }) : "—");
+  setText(S.realAll.dd, has ? fmtTotal(s, b => b.realizedAll, { sign: true }) : "—");
   setCls(S.realAll.dd, "num " + signCls(s.realizedAll));
-  setText(S.cash.dd, has ? fmtMoney(s.cash) : "—");
+  setText(S.cash.dd, has ? fmtMoney(s.cash, { currency: totalCurrency(s) }) : "—");
   setText(S.real.dt, `Realised P/L ${todayStr().slice(0, 4)}`);
   // positions
   paintPositions(view.rows);
@@ -496,14 +507,14 @@ function paintPositions(rows){
     if(dom.pbody.children[i] !== x.tr) dom.pbody.insertBefore(x.tr, dom.pbody.children[i] || null);
     setText(x.sh, `${trimNum(r.shares, 4)} sh @ ${fmtPrice(r.avgCost, pricePrec(r.avgCost))}`);
     const [cv, cd, ct] = x.cells;
-    setText(cv.a, r.value != null ? fmtMoneyShort(r.value) : "—"); setText(cv.b, r.weight != null ? r.weight.toFixed(1) + "%" : "");
-    setText(cd.a, r.dayPL != null ? fmtMoneyShort(r.dayPL, { sign: true }) : "—"); setText(cd.b, r.dayPct != null ? signedPct(r.dayPct, 2) : "");
+    setText(cv.a, r.value != null ? fmtMoneyShort(r.value, { currency: r.currency }) : "—"); setText(cv.b, r.weight != null ? r.weight.toFixed(1) + "%" : "");
+    setText(cd.a, r.dayPL != null ? fmtMoneyShort(r.dayPL, { sign: true, currency: r.currency }) : "—"); setText(cd.b, r.dayPct != null ? signedPct(r.dayPct, 2) : "");
     setCls(cd.td, "num " + signCls(r.dayPL));
-    setText(ct.a, r.totalPL != null ? fmtMoneyShort(r.totalPL, { sign: true }) : "—"); setText(ct.b, r.totalPct != null ? signedPct(r.totalPct) : "");
+    setText(ct.a, r.totalPL != null ? fmtMoneyShort(r.totalPL, { sign: true, currency: r.currency }) : "—"); setText(ct.b, r.totalPct != null ? signedPct(r.totalPct) : "");
     setCls(ct.td, "num " + signCls(r.totalPL));
     const label = `${r.sym}: ${trimNum(r.shares, 4)} shares at an average ${fmtPrice(r.avgCost, pricePrec(r.avgCost))}` +
-      (r.last != null ? `, last ${fmtPrice(r.last, pricePrec(r.last))}, value ${fmtMoney(r.value)}` : ", no price yet") +
-      (r.dayPL != null ? `, day ${fmtMoney(r.dayPL, { sign: true })}` : "") + (r.totalPL != null ? `, total ${fmtMoney(r.totalPL, { sign: true })}` : "") + ". Open its chart";
+      (r.last != null ? `, last ${fmtPrice(r.last, pricePrec(r.last))}, value ${fmtMoney(r.value, { currency: r.currency })}` : ", no price yet") +
+      (r.dayPL != null ? `, day ${fmtMoney(r.dayPL, { sign: true, currency: r.currency })}` : "") + (r.totalPL != null ? `, total ${fmtMoney(r.totalPL, { sign: true, currency: r.currency })}` : "") + ". Open its chart";
     setAttr(x.open, "aria-label", label);
     if(x.open.dataset.tipText !== label){ x.open.dataset.tipText = label; setTip(x.tr, label.replace(". Open its chart", "")); }
   });
@@ -545,7 +556,7 @@ function paintValue(m){
   setText(R.bench.dt, `${m.bench}, same cash flows`);
   setText(R.bench.dd, mwText(theirs));
   setCls(R.bench.dd, "num " + signCls(theirs));
-  setText(R.paid.dd, c ? fmtMoney(c.paidIn) : "—");
+  setText(R.paid.dd, c ? fmtMoney(c.paidIn, { currency: totalCurrency(m.view.summary) }) : "—");
   const tw = "Time-weighted: the growth of $1 kept invested throughout, so deposits and withdrawals do not move it (compare it with an index's return).";
   const mw = yearly ? "Money-weighted (XIRR): the yearly rate your actual deposits, withdrawals and today's value correspond to, so their timing counts."
                     : "Money-weighted: the return over the whole period that your actual deposits, withdrawals and today's value correspond to, so their timing counts (under a year of history: not raised to a yearly rate).";
@@ -563,7 +574,7 @@ function paintValue(m){
     if(!hide){
       if(!eqChart) eqChart = createEquityChart(dom.vhost);
       eqChart.setData(pts, c.bench || []);
-      setAttr(dom.vhost, "aria-label", `Portfolio value since ${c.start}: ${fmtMoney(pts[pts.length - 1].value)} now; ${m.bench} with the same cash flows ${c.bench?.length ? fmtMoney(c.bench[c.bench.length - 1].value) : "not available"}`);
+      setAttr(dom.vhost, "aria-label", `Portfolio value since ${c.start}: ${fmtMoney(pts[pts.length - 1].value, { currency: totalCurrency(m.view.summary) })} now; ${m.bench} with the same cash flows ${c.bench?.length ? fmtMoney(c.bench[c.bench.length - 1].value, { currency: totalCurrency(m.view.summary) }) : "not available"}`);
     }
   }
   // splits Yahoo knows of that no transaction records (the shares would be wrong after them)
@@ -634,7 +645,7 @@ function txRow(t, issue){
   top.append(el("span", "pfo-txd num", t.date), el("span", "pfo-badge " + t.type, TX_LABEL[t.type]));
   if(t.symbol) top.append(el("b", "pfo-txs", t.symbol));
   const c = cashOf(t);
-  const amt = el("span", "pfo-txa num " + (c > 0 ? "up" : c < 0 ? "" : ""), t.type === "split" ? "" : fmtMoney(c, { sign: true }));
+  const amt = el("span", "pfo-txa num " + (c > 0 ? "up" : c < 0 ? "" : ""), t.type === "split" ? "" : fmtMoney(c, { sign: true, currency: t.symbol ? currencyOfSymbol(t.symbol).code : undefined }));
   top.append(amt);
   const det = el("div", "pfo-txx");
   const words = t.type === "buy" || t.type === "sell" ? `${trimNum(t.qty)} × ${fmtPrice(t.price, pricePrec(t.price))}` + (t.fees ? ` · fees ${fmtNum(t.fees, 2)}` : "")
@@ -944,8 +955,8 @@ function paintTable(m){
     th.append(b);
     if(r.name){ const n = el("span", "wt-name", r.name); th.append(n); }
     tr.append(th, cell(trimNum(r.shares, 4)), cell(fmtPrice(r.avgCost, pricePrec(r.avgCost))), cell(r.last != null ? fmtPrice(r.last, pricePrec(r.last)) : "—"),
-              cell(r.value != null ? fmtMoney(r.value) : "—"), cell(r.dayPL != null ? fmtMoney(r.dayPL, { sign: true }) : "—", signCls(r.dayPL)),
-              cell(r.totalPL != null ? fmtMoney(r.totalPL, { sign: true }) : "—", signCls(r.totalPL)),
+              cell(r.value != null ? fmtMoney(r.value, { currency: r.currency }) : "—"), cell(r.dayPL != null ? fmtMoney(r.dayPL, { sign: true, currency: r.currency }) : "—", signCls(r.dayPL)),
+              cell(r.totalPL != null ? fmtMoney(r.totalPL, { sign: true, currency: r.currency }) : "—", signCls(r.totalPL)),
               cell(r.totalPct != null ? signedPct(r.totalPct) : "—", signCls(r.totalPct)), cell(r.weight != null ? r.weight.toFixed(1) + "%" : "—"));
     const sp = spark(r.sym), td = el("td", "pfo-spk");
     if(sp){
@@ -961,8 +972,8 @@ function paintTable(m){
   }
   const s = m.view.summary, tr = el("tr");
   const th = el("th", null, "Total"); th.scope = "row";
-  tr.append(th, cell(""), cell(""), cell(""), cell(fmtMoney(s.invested)), cell(s.dayPL != null ? fmtMoney(s.dayPL, { sign: true }) : "—", signCls(s.dayPL)),
-            cell(s.unrealized != null ? fmtMoney(s.unrealized, { sign: true }) : "—", signCls(s.unrealized)),
+  tr.append(th, cell(""), cell(""), cell(""), cell(fmtTotal(s, b => b.invested)), cell(s.dayPL != null ? fmtTotal(s, b => b.dayPL, { sign: true }) : "—", signCls(s.dayPL)),
+            cell(s.unrealized != null ? fmtTotal(s, b => b.unrealized, { sign: true }) : "—", signCls(s.unrealized)),
             cell(s.unrealizedPct != null ? signedPct(s.unrealizedPct) : "—", signCls(s.unrealizedPct)), cell(""), cell(""));
   tableEls.tfoot.append(tr);
 }

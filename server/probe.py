@@ -53,7 +53,7 @@ def classify_answer(status, body):
     if status == 200:
         try:
             d = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError, RecursionError):
             d = None
         if is_chartdesk_health(d):
             return "chartdesk", d
@@ -112,7 +112,7 @@ def _ask(port, method, path, headers, timeout, host=HOST):
         body = r.read(65536)
         try:
             d = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError, RecursionError):
             d = None
         return r.status, d if isinstance(d, dict) else None
     except (http.client.HTTPException, OSError):

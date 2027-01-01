@@ -34,7 +34,7 @@ TICKET_PREFIX = "#cd-ticket="
 TICKET_PATH = "/api/access/ticket"
 UNLOCK_PATH = "/api/access/unlock"
 MAX_BODY = 256
-TICKET_TTL_S = 120              # a launcher's ticket: the browser uses it within moments
+TICKET_TTL_S = 30              # a launcher's ticket: the browser uses it within moments
 CONSOLE_TICKET_TTL_S = 600      # the one start-server.py prints on a terminal
 MAX_TICKETS = 32
 
@@ -55,11 +55,24 @@ def token_path(directory):
 def private_dir(directory):
     """Create the data folder if needed; outside Windows keep it to its owner (0700). On Windows
     the folder inherits its parent's access list (a user's profile is already private)."""
+    created = not os.path.isdir(directory)
     os.makedirs(directory, exist_ok=True)
-    if os.name != "nt":
+    if created and os.name != "nt":
         try:
             os.chmod(directory, 0o700)
         except OSError:
+            pass
+    if created and os.name == "nt":
+        # Best effort: a portable folder in a shared place must not inherit broad read access
+        # to the token/keys. Never fail startup over ACL tooling.
+        try:
+            import subprocess
+            user = os.environ.get("USERNAME") or ""
+            if user:
+                subprocess.run(["icacls", directory, "/inheritance:r",
+                                "/grant:r", f"{user}:(OI)(CI)F", "SYSTEM:(OI)(CI)F"],
+                               capture_output=True, timeout=10)
+        except Exception:
             pass
 
 
@@ -79,6 +92,7 @@ def load_or_create(directory):
     starting together agree: the one that loses the O_EXCL race reads the winner's token."""
     private_dir(directory)
     path = token_path(directory)
+    started = time.time()
     for _ in range(5):
         have = read_token(directory)
         if have:
@@ -87,14 +101,26 @@ def load_or_create(directory):
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
-            # another process is writing it right now, or the file is damaged
-            time.sleep(0.05)
-            if read_token(directory):
-                continue
+            # Another process won the race and may not have written yet: wait for its token.
+            # A damaged file that already existed before we started may be replaced; a fresh
+            # file from a racing winner must never be deleted (audit fix).
             try:
-                os.remove(path)
+                _before = (os.path.getsize(path), os.path.getmtime(path))
             except OSError:
-                pass
+                _before = None
+            for _wait in range(20):
+                time.sleep(0.05)
+                if read_token(directory):
+                    break
+            else:
+                # Still invalid after waiting: replace only a stable, non-empty damaged file.
+                # A racing winner's file is empty-then-token, so it is never stable-invalid.
+                try:
+                    _after = (os.path.getsize(path), os.path.getmtime(path))
+                    if _before and _after == _before and _after[0] > 0:
+                        os.remove(path)
+                except OSError:
+                    pass
             continue
         with os.fdopen(fd, "w", encoding="ascii") as f:
             f.write(token + "\n")
@@ -129,7 +155,9 @@ def health_proof(token, nonce):
 
 
 def proof_ok(token, nonce, proof):
-    return isinstance(proof, str) and hmac.compare_digest(proof, health_proof(token, nonce))
+    if not isinstance(proof, str) or not re.fullmatch(r"[0-9a-f]{64}", proof):
+        return False
+    return hmac.compare_digest(proof.encode("ascii"), health_proof(token, nonce).encode("ascii"))
 
 
 class Tickets:

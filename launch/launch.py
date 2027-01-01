@@ -159,8 +159,9 @@ def parse_args(argv):
     p.add_argument("--wait", type=float, default=DEFAULT_WAIT, metavar="SECONDS",
                    help=f"how long a new server may take to answer (default {DEFAULT_WAIT:g})")
     args = p.parse_args(argv)
-    if args.wait <= 0:
-        raise UsageError("--wait must be more than 0")
+    import math
+    if not math.isfinite(args.wait) or not 0 < args.wait <= 600:
+        raise UsageError("--wait must be a finite number of seconds between 0 and 600")
     return args
 
 
@@ -223,12 +224,18 @@ def open_log(path, max_bytes=LOG_MAX_BYTES):
     """Open <data folder>/server.log for appending (the previous one becomes server.log.1 once
     it passes max_bytes). Returns (file, offset where this run starts)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    # Audit fix: never follow a planted symlink for the log, create it owner-only.
+    if os.path.islink(path):
+        os.remove(path)
     try:
         if os.path.getsize(path) > max_bytes:
             os.replace(path, path + ".1")
     except OSError:
         pass
-    f = open(path, "ab")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    f = os.fdopen(os.open(path, flags, 0o600), "ab")
     return f, f.tell()
 
 
@@ -368,7 +375,7 @@ def windows_app_path(exe_name):
                 value, _ = winreg.QueryValueEx(k, None)
         except OSError:
             continue
-        if value:
+        if isinstance(value, str) and value.strip():
             return value.strip().strip('"')
     return None
 
@@ -587,21 +594,32 @@ def run(argv, rep):
     rep.info(f"Starting the ChartDesk server: {subprocess.list2cmdline(cmd)}")
     t0 = time.monotonic()
     if args.console:
-        proc = spawn_console(cmd, env)
+        try:
+            proc = spawn_console(cmd, env)
+        except OSError as e:
+            rep.error(f"ChartDesk could not start its server ({e}).")
+            return EXIT_USAGE
     else:
         env["PYTHONIOENCODING"] = "utf-8"       # a non-ASCII data folder path must not crash a print
         log = os.path.join(data, LOG_NAME)
         try:
             f, start = open_log(log)
-        except OSError as e:
-            rep.error(f"ChartDesk cannot write its log in {data} ({e}).")
-            return EXIT_USAGE
+        except OSError:
+            # Audit fix: a locked/read-only log must not stop the app; run without a log file.
+            import io
+            f, start = io.BytesIO(), 0
+            log = None
         with f:
             f.write(f"=== {time.strftime('%Y-%m-%d %H:%M:%S')} launcher: "
                     f"{subprocess.list2cmdline(cmd)} ===\n".encode("utf-8"))
             f.flush()
-            proc = spawn_hidden(cmd, f, env)
-        rep.info(f"Server output: {log}")
+            try:
+                proc = spawn_hidden(cmd, f, env)
+            except OSError as e:
+                rep.error(f"ChartDesk could not start its server ({e}).")
+                return EXIT_USAGE
+        if log:
+            rep.info(f"Server output: {log}")
     result, detail = wait_ready(proc, args.port, args.wait)
     ms = round((time.monotonic() - t0) * 1000)
     if result == "ready":

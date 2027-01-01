@@ -476,7 +476,7 @@ def real_folders(kind, env=None, home=None):
     if kind == "linux":
         cfg = env.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
         try:
-            with open(os.path.join(cfg, "user-dirs.dirs"), encoding="utf-8") as f:
+            with open(os.path.join(cfg, "user-dirs.dirs"), encoding="utf-8", errors="replace") as f:
                 text = f.read()
         except OSError:
             text = None

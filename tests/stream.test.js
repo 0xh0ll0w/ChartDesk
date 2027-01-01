@@ -57,6 +57,11 @@ export default function(t){
     a.eq(parseMessage('{"type":"ticker","product_id":"BTC-USD","price":"60000","time":"later"}').kind, "bad", "no time");
     a.eq(parseMessage('{"type":"status"}').kind, "other", "a new message type: ignored");
     a.eq([outOfOrder(5, 6), outOfOrder(6, 6), outOfOrder(7, 6), outOfOrder(null, 6), outOfOrder(5, null)].join(), "true,true,false,false,false");
+    const nowMs = Date.UTC(2026, 10, 27, 0, 48, 5);
+    const tickAt = iso => parseMessage(JSON.stringify({ type: "ticker", product_id: "BTC-USD", price: "60000", time: iso }), nowMs);
+    a.eq(tickAt("2026-11-27T01:48:05Z").kind, "bad", "an hour in the future: rejected");
+    a.eq(tickAt("2026-11-27T00:52:05Z").kind, "tick", "four minutes ahead (clock skew): taken");
+    a.eq(tickAt("2026-11-27T00:53:06Z").kind, "bad", "over five minutes ahead: rejected");
   });
 
   t.test("item 26: tickSlot puts a trade on the interval's grid as Yahoo's live row is: the forming bar while it lasts, the grid's next bar after it (a quiet spell skips bars); D/W/M by the UTC day, Monday, the 1st", a => {

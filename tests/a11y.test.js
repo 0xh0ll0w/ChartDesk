@@ -623,8 +623,8 @@ export default function(t){
   });
   t.test("index.html: skip links first, no title attributes, every button named, landmarks, the tooltip and live region", a => {
     const body = INDEX_HTML.slice(INDEX_HTML.indexOf("<body>"));
-    a.ok(/^<body>\s*(<!--[\s\S]*?-->\s*)?<a class="skip-link" id="skipChart" href="#chartCol">Skip to the chart<\/a>\s*<a class="skip-link" id="skipWatch" href="#watch">/.test(body),
-         "the first two elements are the skip links");
+    a.ok(/^<body>\s*(<noscript>[\s\S]*?<\/noscript>\s*)?(<!--[\s\S]*?-->\s*)?<a class="skip-link" id="skipChart" href="#chartCol">Skip to the chart<\/a>\s*<a class="skip-link" id="skipWatch" href="#watch">/.test(body),
+         "the first two elements are the skip links (after the noscript note)");
     a.ok(!/\stitle="/.test(INDEX_HTML.replace(/<!--[\s\S]*?-->/g, "")), "no title attribute (the custom tooltip is data-tip)");
     // every <button> has text (outside its SVG) or an aria-label
     const buttons = [...INDEX_HTML.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];

@@ -525,6 +525,8 @@ const summaryLines = s => [
   s.notes ? plural(s.notes, "note") : null,
   s.theses ? plural(s.theses, "thesis", "theses") : null,      // item 34
   s.layouts ? plural(s.layouts, "layout") : null,
+  s.layoutsDropped ? `${plural(s.layoutsDropped, "layout")} in the file cannot be read (or ${s.layoutsDropped === 1 ? "is" : "are"} over the limit) and will not be imported` : null,
+  s.alertsDropped ? `${plural(s.alertsDropped, "alert")} in the file will not be imported (over the limit, or unreadable)` : null,
 ].filter(Boolean);
 async function onImportFile(e){
   const f = e.target.files && e.target.files[0];
@@ -738,11 +740,11 @@ function showKeyForm(card, p){
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true;
     try{
       const r = await storeApi("PUT", "/api/keys/" + encodeURIComponent(p.id), { body: JSON.stringify(body) });
-      inputs.forEach(inp => { inp.value = ""; });                 // never left in the page
       if(r.status !== 200){ err.textContent = r.data?.detail || r.data?.error || "HTTP " + r.status; btn.disabled = false; return; }
       const fresh = replaceCard(r.data, card);
       testKey(r.data, fresh.querySelectorAll(".acts .btn")[1]);   // check it straight away
     }catch(e2){ err.textContent = "The ChartDesk server is not answering."; btn.disabled = false; }
+    finally{ inputs.forEach(inp => { inp.value = ""; }); }        // secrets never left in the page, even on failure
   } },
     ...p.fields.map((f, i) => el("label", {}, `${f.label}${f.set ? " (leave empty to keep it)" : ""}`, inputs[i], el("small", {}, f.hint))),
     err,

@@ -42,7 +42,7 @@ ChartDesk ships everything in one build, with the same features for everyone:
 - 🆓 **Nothing behind a paywall.** Stack as many indicators as you want on a chart, run up to four synced charts in a window, keep up to 200 alerts and save up to 30 layouts. Export any chart to CSV. There are no tiers: everyone gets the same app.
 - 🏠 **Local-first and private.** A small Python server runs on `127.0.0.1` and keeps your data in one JSON file (`userdata.json`; optional keys go in a separate `keys.json`) in a folder you own. There is no sign-in, no telemetry, no analytics and no ads. Only requests for market data leave your computer, plus your alert messages if you turn on Telegram.
 - 🧮 **Glass-box math.** Indicators follow the definitions TradingView publishes for its built-in indicators, so on the same bars the numbers should match TradingView's. Rolling volatility and drawdown use ChartDesk's own documented definitions. The 2.0 manual documents formulas for RSI, Supertrend, max pain, XIRR, Sortino and the rest.
-- 🪶 **Zero install friction.** You need Python 3.9+ and a browser. There is no `pip install`, no `npm install`, no build step, no Docker and no database. The server needs only the Python standard library.
+- 🪶 **Zero install friction.** You need Python 3.9+ and a recent browser (Chrome/Edge 111+, Firefox 113+, Safari 16.2+). There is no `pip install`, no `npm install`, no build step, no Docker and no database. The server needs only the Python standard library.
 - 🔋 **A whole desk in one window.** Charting is the centre, not the whole product. The same window holds watchlists and heatmaps, news, alerts, a portfolio tracker, an options snapshot, a macro dashboard, fundamentals and financials, an earnings and dividend calendar, a risk report, a position-size calculator and a trading journal. They share one symbol, one command palette and one data file, and none of them is an add-on.
 - 🔓 **Open source and verifiable.** The code is in this repository under the AGPL-3.0, the manual explains the original calculations, and more than 1,300 automated tests run without a browser. You can read exactly what it does with your data, and change it.
 
@@ -73,14 +73,16 @@ All of it is in the release download. There is no paid edition, no trial period 
 
 ## Quick start
 
-**Download:** get the zip from the [latest release](https://github.com/0xh0ll0w/ChartDesk/releases/latest), unzip it anywhere, and use the starter for your system below. You need Python 3.9 or newer and a modern browser; nothing else is installed.
+**Download:** get the zip from the [latest release](https://github.com/0xh0ll0w/ChartDesk/releases/latest) and unzip it somewhere **short and writable** — for example `Documents\ChartDesk` or `C:\ChartDesk` on Windows, `~/ChartDesk` on macOS/Linux — then use the starter for your system below. Avoid very deep folder paths, read-only locations such as `Program Files`, and running it from inside the zip preview: ChartDesk writes its data into its own folder. You need Python 3.9 or newer and a recent browser (Chrome or Edge 111+, Firefox 113+, or Safari 16.2+ on macOS); nothing else is installed.
+
+> **Don't share a ChartDesk folder you have used.** Once you run it, the folder holds a `userdata` folder with your watchlists, portfolio and notes — and, if you added them, your API keys (`keys.json`) and the secret `access-token` that guards your data. To give ChartDesk to someone else, send them a fresh download (or a copy with `userdata` removed), never your used folder. The same goes for an exported backup that includes keys.
 
 | Platform | Start |
 |---|---|
 | **Windows** | Double-click `Start ChartDesk (Windows).vbs`. It starts the server if it isn't running and opens ChartDesk in its own app window (Edge or Chrome app mode), with no console. `launch\ChartDesk.bat` does the same in a console window that shows the server's messages. |
 | **macOS** | Open Terminal, type `sh ` (with a space), drag `Start ChartDesk (Mac).command` into the window and press Return (*How to start on Mac.txt* shows the same). With python.org's Mac installer, run *Install Certificates.command* once first. |
 | **Linux** | `sh start.sh` in the ChartDesk folder (it works on a Mac too). |
-| **Desktop app** | Click **Get the desktop app** in the top bar (also in *Settings > About*). It creates a Windows Desktop/Start-menu shortcut, a `ChartDesk.app` on macOS or a `.desktop` launcher on Linux, each of which starts the server by itself. From an ordinary Edge or Chrome tab you can also install ChartDesk as a PWA. |
+| **Desktop app** | Click **Get the desktop app** in the top bar (also in *Settings > About*). It creates a Windows Desktop/Start-menu shortcut, a `ChartDesk.app` on macOS or a `.desktop` launcher on Linux, each of which starts the server by itself. On this same computer, from an ordinary **desktop Chrome or Edge** tab, you can also install ChartDesk as a PWA (its own window and taskbar icon). PWA install is a desktop-Chromium feature here: Firefox and Safari run ChartDesk in a normal tab, and there is no phone/tablet install, because the server only listens on this computer (`127.0.0.1`). |
 
 Or from source, by hand:
 
@@ -91,6 +93,8 @@ python start-server.py      # use python3 on macOS / Linux
 # then open the address it prints (the first time in a browser: the longer one ending in #cd-ticket=...,
 # which works once and unlocks that browser; afterwards http://127.0.0.1:8086/ is enough)
 ```
+
+Running from source, you will see an `edition.txt` file containing the single word `guest`. That is the edition marker shipped with this copy of ChartDesk — it is not your data and not a setting to edit, so leave it in place; deleting or changing it is not a supported way to change editions. (Your own data goes in the separate `userdata` folder, created on first run.)
 
 > **Platform coverage.** ChartDesk was originally tested on Windows. The 2.1 automated checks ran on macOS with Chrome and WebKit. Native Windows and Linux checks and desktop installation still need verification for this version.
 
@@ -234,20 +238,20 @@ Dark, Light, **Midnight** (true black for OLED) and **Gold**. Three up/down sche
 <img src="images/theme-midnight-btc-vwap.jpeg" width="32%" alt="Midnight theme: Bitcoin with VWAP bands and Stochastic RSI">
 </p>
 
-### 📱 Phones and tablets too
+### 📱 Narrow windows and touch, on the same computer
 
-Under 700 px wide, ChartDesk becomes a one-column app with a bottom tab bar and touch targets of at least 40 px for nearly every control. Long-press for the crosshair and fly-out tools.
+Under 700 px wide, ChartDesk becomes a one-column app with a bottom tab bar and touch targets of at least 40 px for nearly every control. Long-press for the crosshair and fly-out tools. That layout is for a narrow or split-screen window, or a touchscreen, **on the computer ChartDesk is running on**: the server listens only on that computer (`127.0.0.1`), so ChartDesk is not a phone or tablet app and a phone on your Wi-Fi cannot open it. (Telegram is the way alerts reach your phone.) Please don't work around this by exposing the local server to your network — it is built to be reachable only from your own computer.
 
 <p>
-<img src="images/phone-chart.jpeg" width="24%" alt="ChartDesk on a phone: the chart">
-<img src="images/phone-watchlist.jpeg" width="24%" alt="ChartDesk on a phone: the watchlist">
-<img src="images/phone-more.jpeg" width="24%" alt="ChartDesk on a phone: the More view">
+<img src="images/phone-chart.jpeg" width="24%" alt="ChartDesk in a narrow window: the chart">
+<img src="images/phone-watchlist.jpeg" width="24%" alt="ChartDesk in a narrow window: the watchlist">
+<img src="images/phone-more.jpeg" width="24%" alt="ChartDesk in a narrow window: the More view">
 </p>
 
 ### 🔴 Live where it counts
 
 - Session-aware polling: every 10 s on an intraday chart in session. A chart stops asking once its market has closed and the official close is in (the watchlist checks every 5 minutes). It backs off politely on errors.
-- **Crypto streams tick by tick** from Coinbase's public WebSocket feed.
+- **Crypto streams tick by tick** from Coinbase's public WebSocket feed. This is **on by default**: when a crypto chart is on screen, your browser connects directly to Coinbase (no account or key) and tells it which pair to stream. Turn it off any time in *Settings > Data > "Real-time crypto (Coinbase)"* and crypto falls back to the same polling as everything else.
 - A feed pill always tells you the truth: `LIVE`, `DELAYED 15m`, `CLOSED`, `STALE` or `OFFLINE`.
 - An IndexedDB history cache for your 60 most recent symbols means charts you've seen paint instantly and still open when you're offline.
 
@@ -260,7 +264,7 @@ ChartDesk was built on the assumption that your watchlist is nobody's business.
 - The server binds to **`127.0.0.1` only** and **rejects DNS-rebinding** and cross-site requests. Reading or changing your data requires a custom header that only ChartDesk's page sends, and no other site can frame the app (no clickjacking).
 - **Other programs and other user accounts on the same computer are kept out too.** Your data, keys, shortcuts and the stop button sit behind a random **access token** stored in the data folder. The launcher hands your browser a single-use ticket for it; the token never appears in a URL, a shortcut or a log. The launcher also makes the server prove it holds that token before opening it, so a program squatting on the port can't pose as ChartDesk.
 - A tight **Content-Security-Policy** (no inline or third-party scripts): scripts, fonts and data come from ChartDesk itself. The only outside connection allowed is Coinbase's public feed, and the only outside image host is Yahoo's thumbnail server (used only if you turn thumbnails on).
-- **Data requests.** Yahoo receives symbols for market data and ordinary search text. In **Change symbol**, a leading `@` keeps the lookup on this device. Opening a result may refresh its chart. FRED receives series requests. When enabled, Coinbase receives the selected crypto pair, Yahoo serves headline thumbnails and Telegram delivers alerts to your own chat.
+- **Data requests.** Yahoo receives symbols for market data and ordinary search text. In **Change symbol**, a leading `@` keeps the lookup on this device. Opening a result may refresh its chart. FRED receives series requests. The Coinbase crypto stream is **on by default** (see *Live where it counts*): while a crypto chart is on screen, Coinbase receives the selected crypto pair; *Settings > Data > "Real-time crypto (Coinbase)"* turns it off. Yahoo serves headline thumbnails only if you turn them on, and Telegram delivers alerts to your own chat only if you set it up.
 - **Local data.** File previews stay on this device. ChartDesk keeps watchlists, drawings, notes, portfolio records and alert rules local.
 - Optional keys live in a separate `keys.json`. A saved key is never stored in the browser and never sent back to the page (its value passes through the page only while you type it or export/import a backup with keys), keys never appear in logs, and they're left out of backups unless you tick *Include keys* when you export one.
 - **Saving you can trust:** atomic writes, daily automatic backups (the last 30 are kept), a backup before every import or reset, and conflict-safe merging when two windows edit at once. You can export or import everything as one JSON file.
@@ -424,7 +428,7 @@ tests/                  JS + Python test suites
 
 - **No framework and no bundler.** About 150 hand-written JS modules, plus a Python server that needs only the standard library.
 - **Every line indicator is a streaming "tracker":** a whole-series compute plus an incremental live tick, tested to match a full recompute exactly. The visible-range volume profile is recomputed from the bars in view.
-- **More than 1,300 JavaScript tests** run in Node with no browser needed (`node tests/run.mjs`), covering both the pure models and the page modules (through fakes), alongside Python suites for the server, launchers and desktop shortcuts. A browser self-test checks the indicators against the real chart library.
+- **More than 1,300 JavaScript tests** run in Node with no browser needed (`node tests/run.mjs`, or `npm test`; Node 18 or newer — see `engines` in `package.json`), covering both the pure models and the page modules (through fakes), alongside Python suites for the server, launchers and desktop shortcuts. A browser self-test checks the indicators against the real chart library. Node is only for the tests: running ChartDesk itself needs just Python 3.9+ and a browser (Chrome/Edge 111+, Firefox 113+, Safari 16.2+).
 
 ```bash
 node tests/run.mjs              # JavaScript suites
