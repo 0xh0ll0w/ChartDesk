@@ -1,6 +1,6 @@
 # ChartDesk changelog
 
-## 2.1.0 · Release candidate
+## 2.1.0
 
 Changes since 2.0.0 (`6aa3d66`). See the [illustrated guide](docs/Whats-new-2.1.md) for a walkthrough and [upgrade steps](docs/Whats-new-2.1.md#upgrade-from-20).
 

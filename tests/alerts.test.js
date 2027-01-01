@@ -3,7 +3,7 @@
    which item 31's Python port runs too), the words, the chart's alert lines (chart.js on the fake
    library) and the per-alert merge of item 10's document (userdata.js). Expected values are worked
    out by hand. */
-import { ALERT_RULES, KIND_IDS, ALERT_SYMBOL_RE, ALERT_LOG_MAX, normAlert, cleanAlertList, cleanAlertLog, appendLog, newAlertId,
+import { ALERT_RULES, KIND_IDS, ALERT_SYMBOL_RE, ALERT_LOG_MAX, ALERT_MAX, normAlert, cleanAlertList, cleanAlertLog, appendLog, newAlertId,
          alertErrors, dayKeyOf, liveBars, lastMa, lastRsi, prior52, linePriceAt, measure, stepAlert, armedState, targetZones,
          bidirectional, condText, firedText, statusOf, alertLines, quickAlert, distancePct, logEntry, alertSymbols, dailySymbols,
          historyDue, HISTORY_MIN_MS, HISTORY_MAX_MS, REPEATS, BELL, nowWords, zoneTime, staleInput, createHistoryQueue,
@@ -113,7 +113,7 @@ export default function(t){
   t.test("item 30: normAlert fills and clamps; the document's list: unique ids, canonical order; the log keeps 200", a => {
     const n = normAlert({ symbol: " btc-usd ", kind: "ma", params: { dir: "sideways", n: "300.4", type: "wma" }, cooldownMin: 5000, note: "x".repeat(300), extra: 1 });
     a.eq(n.symbol, "BTC-USD"); a.eq(n.params.dir, "above", "an unknown direction: the kind's first");
-    a.eq(n.params.n, 300, "rounded (alertErrors refuses it: above 200)"); a.eq(n.params.type, "sma");
+    a.eq(n.params.n, 200, "clamped to the spec max (was 300, which alertErrors then refused)"); a.eq(n.params.type, "sma");
     a.eq(n.cooldownMin, 1440); a.eq(n.note.length, 200); a.eq(n.extra, 1, "unknown fields kept");
     a.eq(n.repeat, "once"); a.eq(n.enabled, true); a.eq(n.armed, true); a.eq(n.zone, null); a.eq(n.value, null, "a moving average has no value");
     a.eq(normAlert({ kind: "rsi" }).value, 70); a.eq(normAlert({ kind: "rsi" }).params.n, 14); a.eq(normAlert({ kind: "volume" }).value, 2);
@@ -125,6 +125,16 @@ export default function(t){
     a.eq(cleanAlertLog(log).length, ALERT_LOG_MAX); a.eq(cleanAlertLog(log)[0].at, 5, "the oldest go");
     const l2 = appendLog(log.slice(0, 199), [{ at: 1000 }, { at: 1001 }]);
     a.eq(l2.length, 200); a.eq(l2[199].at, 1001); a.eq(l2[0].at, 1);
+    // the cap cannot be bypassed by import: over ALERT_MAX, the newest by (createdAt, id) are kept
+    const many = cleanAlertList(Array.from({ length: ALERT_MAX + 5 }, (_, i) => ({ id: "x" + i, createdAt: i })));
+    a.eq(many.length, ALERT_MAX); a.eq(many[0].createdAt, 5, "the five oldest go"); a.eq(many[many.length - 1].createdAt, ALERT_MAX + 4);
+    a.eq(normAlert({ kind: "rsi", value: 150, params: { n: 999 } }).value, 99, "value clamped to spec max");
+    a.eq(normAlert({ kind: "rsi", value: -5, params: { n: 1 } }).value, 1, "value clamped to spec min");
+    a.eq(normAlert({ kind: "rsi", params: { n: 1 } }).params.n, 2, "param clamped to spec min");
+    a.eq(lastMa([{ close: 1 }], "sma", 0), null); a.eq(lastMa([{ close: 1 }], "sma", -3), null); a.eq(lastRsi([{ close: 1 }], 0), null);
+    const flatBars = Array.from({ length: 20 }, () => ({ close: 10 }));
+    a.eq(lastRsi(flatBars, 14), null, "a flat series has no RSI (was 100)");
+    a.eq(measure(normAlert({ symbol: "AAPL", kind: "rsi", value: 70 }), { bars: flatBars }).ok, false, "an RSI alert on a flat series does not fire");
     const id = newAlertId(["x"], 1794600000000, () => 0.5);
     a.ok(/^al[0-9a-z]+$/.test(id), id);
     a.ok(newAlertId([id], 1794600000000, () => 0.5) !== id, "never one taken");

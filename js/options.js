@@ -81,7 +81,7 @@ function trim(){
   const keep = new Set([K(am().symbol), shownSymbol(), ...charts().map(c => shownSymbol(c.model))]);
   for(const k of entries.keys()){ if(entries.size <= ENTRIES_MAX) break; if(!keep.has(k) && !entries.get(k).inflight) entries.delete(k); }
 }
-const blank = () => ({ expiries: null, off: 0, chosen: null, chains: new Map(), tried: null, inflight: false, asking: null, failed: null, token: null });
+const blank = () => ({ expiries: null, off: 0, tz: null, chosen: null, chains: new Map(), tried: null, inflight: false, asking: null, failed: null, token: null });
 /** One request: the chain of expiration `date` (s; null: the nearest). It takes the place of one still out. */
 function ask(sym, date){
   let e = entries.get(sym);
@@ -97,7 +97,7 @@ function ask(sym, date){
       if(!c || e.expiries?.length) e.failed = date ?? "first"; else { e.expiries = []; e.failed = null; }
       return;
     }
-    e.expiries = c.expiries; e.off = c.off;
+    e.expiries = c.expiries; e.off = c.off; e.tz = c.tz;
     if(c.expiry != null) e.chains.set(c.expiry, { chain: c, figures: chainFigures(c), at: dataTime(a, now) ?? now });
     for(const k of e.chains.keys()) if(!c.expiries.includes(k)) e.chains.delete(k);
     // Yahoo sent another expiration than the one asked for: that one is not to be had now
@@ -299,7 +299,7 @@ function paintSection(src){
   ensure();
   syncBand();
   const e = entries.get(sym) || null, meta = src.meta || null, now = Date.now();
-  const list = e?.expiries?.length ? nearest(e.expiries, e.off, now) : [];
+  const list = e?.expiries?.length ? nearest(e.expiries, e.off, now, undefined, e.tz) : [];
   // a failure with nothing held says so (not a missing crumb: hidden); the first answer is waited for unseen
   const lost = !!e && !e.expiries && e.failed != null && e.failed !== "crumb";
   const show = !!meta && optionsWanted({ kind: src.kind, ratio: isQuoteless(sym) }) && (list.length > 0 || lost);

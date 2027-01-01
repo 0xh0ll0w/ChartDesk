@@ -1,3 +1,11 @@
 userdata/
 __pycache__/
 *.pyc
+*.zip
+.DS_Store
+Thumbs.db
+*.lnk
+server.log
+# exported backups can contain your data (and keys, if you ticked "Include keys")
+chartdesk-backup*.json
+ChartDesk-backup*.json

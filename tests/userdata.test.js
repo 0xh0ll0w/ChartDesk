@@ -265,6 +265,13 @@ export default function(t){
     a.eq([s.lists, s.symbols, s.drawingSymbols, s.drawings, s.transactions, s.notes, s.alerts].join(), `1,${DEFAULT_WATCH.length},2,3,1,2,0`);
     a.eq(JSON.stringify(summaryOf(d)), JSON.stringify(s));
     a.eq(checkBackup(clone(d)).keys, null);
+    const wl = normalizeDoc({ schema: 2, watchlists: [{ id: "w1", name: "Main", sections: [{ id: "s1", name: "", symbols: ["aapl", "AAPL", " msft ", "reliance.ns"] }] }] });
+    a.eq(wl.watchlists[0].sections[0].symbols.join(), "AAPL,MSFT,RELIANCE.NS", "upper-cased before dedupe");
+    const lay = checkBackup({ schema: 2, layouts: [
+      { id: "l1", name: "One", kind: "1", cells: [{ view: { symbol: "AAPL" }, indicators: [] }] },
+      { id: "l1", name: "Dup", kind: "1", cells: [{ view: { symbol: "MSFT" }, indicators: [] }] },
+      { name: "No id", kind: "1", cells: [{ view: { symbol: "MSFT" }, indicators: [] }] }, "junk"] });
+    a.ok(lay.ok); a.eq(lay.summary.layouts, 1); a.eq(lay.summary.layoutsDropped, 3, "dropped layouts are counted for the import summary");
   });
   t.test("export -> reset -> import restores the same content", a => {
     const d = migrateLocal(readLegacy(legacyStore()).get);

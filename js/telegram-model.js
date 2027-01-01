@@ -17,7 +17,8 @@ export function telegramText(entries, timeWords){
       return `${BELL} ${e.text} · ${timeWords(e.at)}${note ? ` — ${note}` : ""}`;
     });
   const text = lines.join("\n");
-  return text.length > TG_TEXT_MAX ? text.slice(0, TG_TEXT_MAX - 1) + "…" : text;
+  const pts = [...text];   // code points: slicing UTF-16 units could split an emoji into a lone surrogate
+  return pts.length > TG_TEXT_MAX ? pts.slice(0, TG_TEXT_MAX - 1).join("") + "…" : text;
 }
 
 /** What Settings > Alerts says under "Also send to Telegram", from GET /api/keys's telegram entry

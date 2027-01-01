@@ -61,6 +61,8 @@ def linger(sock, seconds=LINGER_S, max_bytes=LINGER_BYTES, clock=time.monotonic)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    server_version = "ChartDesk"       # audit fix: don't fingerprint the Python version
+    sys_version = ""
     protocol_version = "HTTP/1.1"      # keep-alive: module loads and polls reuse connections
     timeout = 60                       # an idle kept-alive connection is closed after a minute
 
@@ -536,7 +538,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         sent = getattr(self, "_sent_headers", set())
         defaults = [("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"),
-                    ("X-Frame-Options", FRAME_OPTIONS)]             # security pass: never framed
+                    ("X-Frame-Options", FRAME_OPTIONS),             # security pass: never framed
+                    ("Cross-Origin-Resource-Policy", "same-origin"),
+                    ("Cross-Origin-Opener-Policy", "same-origin"),
+                    ("Permissions-Policy", "camera=(), microphone=(), geolocation=()")]
         if not self.is_data_path():
             # Never let the browser cache the app shell while iterating.
             defaults += [("Cache-Control", "no-cache"), ("Content-Security-Policy", APP_CSP)]

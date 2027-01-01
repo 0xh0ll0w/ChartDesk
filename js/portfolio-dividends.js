@@ -19,7 +19,7 @@
 import { setTip } from "./tooltip.js";
 import { mountEmptyState, clearEmptyState } from "./empty-state.js";
 import { money as perShareMoney } from "./events.js";
-import { trimNum, cashOf } from "./portfolio-model.js";
+import { trimNum, cashOf, currencyOfSymbol } from "./portfolio-model.js";
 import { RATE_WORDS, monthShort, monthLong, barHeights, OFFER_DAYS } from "./dividends-model.js";
 
 export const OFFERS_SHOWN = 5;
@@ -139,7 +139,7 @@ export function paintDividends(D, dm, c){
       if(col.h !== hv){ col.h = hv; col.bar.style.setProperty("--h", hv); }
       setText(col.x, monthShort(m.key).slice(0, 1));
       setCls(col.li, "pfo-dcol" + (m.key.endsWith("-01") ? " jan" : "") + (m.total > 0 ? "" : " zero"));
-      const parts = m.items.map(x => `${x.sym} ${fmtMoney(x.amount)} (ex ${x.ex}${x.est ? " est." : ""}${x.payKnown ? `, pays ${x.payExact ? "" : "~"}${x.pay}` : ""})`);
+      const parts = m.items.map(x => `${x.sym} ${fmtMoney(x.amount, { currency: currencyOfSymbol(x.sym).code })} (ex ${x.ex}${x.est ? " est." : ""}${x.payKnown ? `, pays ${x.payExact ? "" : "~"}${x.pay}` : ""})`);
       setTip(col.li, `${monthLong(m.key)}: ${fmtMoney(m.total)}` + (parts.length ? " · " + parts.join(" · ") : ""));
     });
     setText(D.max, mx > 0 ? fmtMoneyShort(mx) : "");
@@ -183,12 +183,12 @@ export function paintDividends(D, dm, c){
     }
     if(D.tbody.children[i] !== x.tr) D.tbody.insertBefore(x.tr, D.tbody.children[i] || null);
     setText(x.sh, `${trimNum(r.shares, 4)} sh` + (r.freq ? " · " + FREQ_WORDS[r.freq] : ""));
-    setText(x.cells[0], fmtMoneyShort(r.income)); setText(x.cells[1], pct(r.yield)); setText(x.cells[2], pct(r.yoc));
-    const tip = `${r.sym}: ${trimNum(r.shares, 4)} shares × ${perShareMoney(r.rate)} a year (${RATE_WORDS[r.source]}) = ${fmtMoney(r.income)}` +
+    setText(x.cells[0], fmtMoneyShort(r.income, { currency: currencyOfSymbol(r.sym).code })); setText(x.cells[1], pct(r.yield)); setText(x.cells[2], pct(r.yoc));
+    const tip = `${r.sym}: ${trimNum(r.shares, 4)} shares × ${perShareMoney(r.rate)} a year (${RATE_WORDS[r.source]})  = ${fmtMoney(r.income, { currency: currencyOfSymbol(r.sym).code })}` +
       (r.freq ? `, paid ${FREQ_WORDS[r.freq]}` : "") +
       (r.yield != null ? `; yield ${pct(r.yield)} at ${trimNum(r.price, 4)}` : "") +
       (r.yoc != null ? `; yield on cost ${pct(r.yoc)} (average cost ${trimNum(r.avgCost, 4)})` : "") +
-      (r.received ? `; received so far ${fmtMoney(r.received)}` : "");
+      (r.received ? `; received so far ${fmtMoney(r.received, { currency: currencyOfSymbol(r.sym).code })}` : "");
     setAttr(x.open, "aria-label", tip + ". Open its chart");
     setTip(x.tr, tip);
   });
@@ -203,11 +203,11 @@ export function paintDividends(D, dm, c){
       const top = el("div", "pfo-dtop");
       top.append(el("span", "pfo-txd num", u.ex));
       if(u.est) top.append(el("span", "pfo-dest", "est."));
-      top.append(el("b", null, u.sym), el("span", "pfo-txa num", fmtMoney(u.amount)));
+      top.append(el("b", null, u.sym), el("span", "pfo-txa num", fmtMoney(u.amount, { currency: currencyOfSymbol(u.sym).code })));
       const det = el("div", "pfo-txx", `${trimNum(u.shares, 4)} sh × ${perShareMoney(u.perShare)}` + (u.payKnown && u.pay ? ` · pays ${u.payExact ? "" : "~"}${u.pay}` : ""));
       li.append(top, det);
       setTip(li, `${u.sym}: ${u.est ? "expected" : "announced"} ex-dividend date ${u.ex}${u.est ? " (projected from last year's)" : ""}; ` +
-                 `your ${trimNum(u.shares, 4)} shares would receive ${fmtMoney(u.amount)}` + (u.payKnown && u.pay ? `, paid ${u.payExact ? "on " : "about "}${u.pay}` : ""));
+                 `your ${trimNum(u.shares, 4)} shares would receive ${fmtMoney(u.amount, { currency: currencyOfSymbol(u.sym).code })}` + (u.payKnown && u.pay ? `, paid ${u.payExact ? "on " : "about "}${u.pay}` : ""));
       D.up.append(li);
     }
   }
@@ -264,14 +264,14 @@ function offerRow(D, o, i, c){
   const li = el("li", "pfo-drow pfo-doffer"); li.dataset.k = `${o.sym}|${o.account}|${o.ex}`;
   const main = el("div", "pfo-txm");
   const top = el("div", "pfo-dtop");
-  top.append(el("span", "pfo-txd num", o.ex), el("b", null, o.sym), el("span", "pfo-txa num", fmtMoney(o.amount)));
+  top.append(el("span", "pfo-txd num", o.ex), el("b", null, o.sym), el("span", "pfo-txa num", fmtMoney(o.amount, { currency: currencyOfSymbol(o.sym).code })));
   const where = c.many ? c.accountName(o.account) : "";
   // fix round 2: a pay date still to come says so (the broker's next export will hold that dividend)
   const unpaid = o.unpaid ? `not paid yet (pays ${o.paid || "~" + o.payDay})` : "";
   const det = el("div", "pfo-txx", [`${trimNum(o.shares, 4)} sh × ${perShareMoney(o.perShare)}`, o.date !== o.ex ? `paid ${o.date}` : "", unpaid, where].filter(Boolean).join(" · "));
   main.append(top, det);
   const acts = el("div", "pfo-txb");
-  const what = `the ${o.sym} dividend of ${o.ex}: ${fmtMoney(o.amount)}` + (where ? ` in ${where}` : "");
+  const what = `the ${o.sym} dividend of ${o.ex}: ${fmtMoney(o.amount, { currency: currencyOfSymbol(o.sym).code })}` + (where ? ` in ${where}` : "");
   const add = el("button", "btn pfo-dadd", "Add"); add.type = "button";
   add.setAttribute("aria-label", `Add ${what}`);
   setTip(add, `Add it as a dividend transaction dated ${o.date} (${trimNum(o.shares, 4)} shares × ${perShareMoney(o.perShare)}), with Undo`);

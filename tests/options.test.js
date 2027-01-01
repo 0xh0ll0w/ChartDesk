@@ -205,6 +205,11 @@ export default function(t){
     a.eq(nearest(all, EST, NOW).join(), [E.nov25, E.nov27, E.dec4, E.dec11].join()); a.eq(EXPIRIES, 4);
     a.eq(nearest(all, EST, UTC(2026, 11, 25, 22) * 1000).join(), [E.nov27, E.dec4, E.dec11, E.dec18].join(), "after the close the next four");
     a.eq(nearest(null, EST, NOW).length, 0);
+    // an expiry after the spring DST change: 16:00 New York is 20:00 UTC, not 21:00 (the offset when fetched)
+    const mar15 = Date.UTC(2027, 2, 15) / 1000;
+    a.eq(expiryClose(mar15, EST), mar15 + 21 * 3600, "fixed offset: the old behaviour");
+    a.eq(expiryClose(mar15, EST, "America/New_York"), mar15 + 20 * 3600, "the zone's offset at the expiry");
+    a.eq(parseChain(answer()).tz, "America/New_York", "the answer's zone is kept");
     const e = { expiries: all, off: EST, chosen: null };
     a.eq(shownExpiry(e, NOW), E.nov25); a.eq(shownExpiry({ ...e, chosen: E.dec4 }, NOW), E.dec4);
     a.eq(shownExpiry({ ...e, chosen: E.dec18 }, NOW), E.nov25, "not among the four offered"); a.eq(shownExpiry({ ...e, chosen: E.nov25 }, UTC(2026, 11, 26) * 1000), E.nov27, "expired");

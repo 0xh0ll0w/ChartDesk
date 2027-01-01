@@ -123,6 +123,9 @@ export function cleanSavedLayout(x){
   if(!cells.length) return null;
   return { id: x.id, name, kind, sync: normSync(x.sync), cells };
 }
+/** How many entries of `arr` cleanSavedLayouts drops (not a layout, a repeated id, beyond SAVED_MAX):
+    the import summary says so instead of dropping them silently. */
+export const droppedLayouts = arr => (Array.isArray(arr) ? arr.length : 0) - cleanSavedLayouts(arr).length;
 /** The saved layouts from anything: each clean, ids unique (a repeated one dropped), at most SAVED_MAX, in menu order. */
 export function cleanSavedLayouts(arr){
   const out = [], ids = new Set();

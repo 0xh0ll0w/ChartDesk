@@ -21,7 +21,7 @@ import { modalOpened, modalClosed, trapTab } from "./modal.js";
 import { openSearch, registerSearchMode, isSearchOpen } from "./search.js";
 import { setTip } from "./tooltip.js";
 import { TX_TYPES, TX_LABEL, SYMBOL_TYPES, normTx, txErrors, parseNumber, parseCsv, guessMapping, headerSig, mapRows,
-         markDuplicates, IMPORT_FIELDS, DATE_FORMATS, trimNum, cashOf, money, cleanAccountName, sameAccount, ACCOUNT_NAME_MAX } from "./portfolio-model.js";
+         markDuplicates, IMPORT_FIELDS, DATE_FORMATS, trimNum, cashOf, money, cleanAccountName, sameAccount, ACCOUNT_NAME_MAX, currencyOfSymbol } from "./portfolio-model.js";
 import { fmtNum } from "./format.js";
 
 let cb = null;                 // {save(tx, editId) -> bool, importTxs(txs, memo) -> n, accounts(), addAccount(name) -> id, existing(), mappings(), today(),
@@ -206,12 +206,12 @@ export function openTxDialog({ tx = null, prefill = {} } = {}){
     const x = read();
     if([x.qty, x.price, x.fees].some(v => Number.isNaN(v))){ preview.textContent = ""; return; }
     const c = cashOf(x);
-    const fmt = (v, d) => fmtNum(v, d);
+    const fmt = (v, d) => fmtNum(v, d), currency = x.symbol ? currencyOfSymbol(x.symbol).code : undefined;
     let text = "";
-    if(x.type === "buy" && x.qty > 0) text = `Costs ${money(-c, { fmt })} (${trimNum(x.qty)} × ${fmtNum(x.price, 2)}${x.fees ? ` + ${fmtNum(x.fees, 2)} fees` : ""})`;
-    else if(x.type === "sell" && x.qty > 0) text = `Brings in ${money(c, { fmt })}`;
-    else if(x.type === "dividend" && x.price > 0) text = `Brings in ${money(c, { fmt })}`;
-    else if(x.type === "deposit" && x.price > 0) text = `Adds ${money(c, { fmt })} cash`;
+    if(x.type === "buy" && x.qty > 0) text = `Costs ${money(-c, { fmt, currency })} (${trimNum(x.qty)} × ${fmtNum(x.price, 2)}${x.fees ? ` + ${fmtNum(x.fees, 2)} fees` : ""})`;
+    else if(x.type === "sell" && x.qty > 0) text = `Brings in ${money(c, { fmt, currency })}`;
+    else if(x.type === "dividend" && x.price > 0) text = `Brings in ${money(c, { fmt, currency })}`;
+    else if(x.type === "deposit" && x.price > 0) text = `Adds ${money(c, { fmt, currency })} cash`;
     else if(x.type === "withdrawal" && x.price > 0) text = `Takes out ${money(-c, { fmt })}`;
     else if(x.type === "split" && x.qty > 0 && x.qty !== 1) text = `Each share becomes ${trimNum(x.qty, 6)}`;
     if(preview.textContent !== text) preview.textContent = text;

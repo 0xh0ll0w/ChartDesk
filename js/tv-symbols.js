@@ -64,7 +64,7 @@ for(const [y, tv] of Object.entries(TV_NAMES)){
 /** Yahoo's suffix -> TradingView's exchange prefix (and the share-class separator TradingView uses there). */
 export const TV_SUFFIX = Object.freeze({
   L: "LSE", TO: "TSX", V: "TSXV", HK: "HKEX", T: "TSE", DE: "XETR", PA: "EURONEXT", AS: "EURONEXT", SW: "SIX", AX: "ASX",
-  MI: "MIL", MC: "BME", NS: "NSE", KS: "KRX", TW: "TWSE", OL: "OSL", ST: "OMXSTO",
+  MI: "MIL", MC: "BME", NS: "NSE", BO: "BSE", KS: "KRX", TW: "TWSE", OL: "OSL", ST: "OMXSTO",
 });
 const CLASS_SEP = { OMXSTO: "_" };
 /** TradingView's exchange prefix -> Yahoo's suffix (EURONEXT: Paris, the larger of the two). */

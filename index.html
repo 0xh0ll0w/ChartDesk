@@ -9,14 +9,20 @@
      Final audit LOGO: that file is the owner's logo, and every logo on this page is it, through <img> (the top bar,
      the two cards' heads, each chart's corner mark: js/chart.js makeMark), so its gradient ids stay inside the image. -->
 <link rel="icon" href="icons/chartdesk.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/chartdesk-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<!-- the dark theme's --surface-1, for the first paint only: toolbar.js followThemeColor keeps it on the token -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ChartDesk">
+<!-- the dark theme's --surface-1, for the first paint only: js/theme-boot.js sets the saved
+     theme (and this colour) before paint; toolbar.js followThemeColor keeps it on the token -->
 <meta name="theme-color" content="#1e222d">
+<script src="js/theme-boot.js"></script>
 <!-- item 42: every colour is a token in css/tokens.css (one block per theme); app.css uses them -->
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<noscript><p style="padding:16px">ChartDesk needs JavaScript: its charts, watchlist and alerts all run in this page. Please enable JavaScript for this address (http://127.0.0.1:8086/) and reload. Your data stays on this computer either way.</p></noscript>
 <!-- item 46: skip links, the first Tab stops (shown on focus); js/layout.js shows the view they jump into -->
 <a class="skip-link" id="skipChart" href="#chartCol">Skip to the chart</a>
 <a class="skip-link" id="skipWatch" href="#watch">Skip to the watchlist</a>

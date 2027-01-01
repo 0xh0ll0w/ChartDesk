@@ -300,6 +300,18 @@ export function buildBook(txs, { account = "all" } = {}){
 /** The symbols with open shares in any account (the Holdings watchlist), in order. */
 export const openSymbols = txs => buildBook(txs).positions.map(p => p.sym);
 
+/* ---------------- currency ----------------
+   A position's currency is inferred from its symbol's Yahoo suffix: .NS / .BO (NSE / BSE) are
+   Indian rupees, everything else is taken as US dollars (the app's original assumption; other
+   suffixes' currencies are not inferred). Cash (deposits, withdrawals) carries no symbol, so it
+   has no inferred currency: portfolioView segregates the position / realised / dividend totals
+   by currency (summary.byCurrency) and flags summary.mixedCurrencies, and the tab warns instead
+   of silently labelling a mixed sum "$". No conversion is done anywhere. */
+export function currencyOfSymbol(sym){
+  return /\.(NS|BO)$/.test(K(sym)) ? { code: "INR", symbol: "₹" } : { code: "USD", symbol: "$" };
+}
+export const CURRENCY_SYMBOLS = Object.freeze({ INR: "₹", USD: "$" });
+
 /* ---------------- live figures ---------------- */
 /** The day change of one share from row figures {price, chg (percent)} (watch-model.js rows), or
     the v7 quote's own change when given (`change`). null when unknown. */
@@ -324,7 +336,8 @@ export function portfolioView(book, figOf, { year = null } = {}){
     const dayPL = dc != null ? p.shares * dc : null;
     const prev = value != null && dayPL != null ? value - dayPL : null;
     const totalPL = value != null ? value - p.cost : null;
-    return { sym: p.sym, shares: p.shares, avgCost: p.avgCost, cost: p.cost, last, value, dayChange: dc, dayPL,
+    const cur = currencyOfSymbol(p.sym);
+    return { sym: p.sym, currency: cur.code, currencySymbol: cur.symbol, shares: p.shares, avgCost: p.avgCost, cost: p.cost, last, value, dayChange: dc, dayPL,
              dayPct: prev ? dayPL / prev * 100 : null, totalPL, totalPct: totalPL != null && p.cost > 0 ? totalPL / p.cost * 100 : null,
              weight: null, lots: p.lots, priced: last != null, name: fig?.name || "", firstDate: p.firstDate, realized: p.realized };
   });
@@ -346,10 +359,28 @@ export function portfolioView(book, figOf, { year = null } = {}){
   }
   let divYtd = 0;
   for(const d of book.dividends) if(year && d.date.slice(0, 4) === String(year)) divYtd += d.amount;
+  // the same totals segregated by inferred currency (cash excluded: it has no symbol to infer from)
+  const byCurrency = {};
+  const bucket = code => byCurrency[code] ??= { code, symbol: CURRENCY_SYMBOLS[code] || code, invested: 0, dayPL: 0, dayKnown: 0,
+                                                 unrealized: 0, cost: 0, realizedYTD: 0, realizedYTDst: 0, realizedYTDlt: 0,
+                                                 realizedAll: 0, dividendsYTD: 0, positions: 0 };
+  for(const r of rows){
+    const b = bucket(r.currency); b.positions++; b.cost += r.cost;
+    if(r.value != null){ b.invested += r.value; b.unrealized += r.totalPL; }
+    if(r.dayPL != null){ b.dayPL += r.dayPL; b.dayKnown++; }
+  }
+  for(const g of book.realized){
+    const b = bucket(currencyOfSymbol(g.sym).code);
+    b.realizedAll += g.gain;
+    if(year && g.date.slice(0, 4) === String(year)){ b.realizedYTD += g.gain; b.realizedYTDst += g.st; b.realizedYTDlt += g.lt; }
+  }
+  for(const d of book.dividends) if(year && d.date.slice(0, 4) === String(year)) bucket(currencyOfSymbol(d.sym).code).dividendsYTD += d.amount;
+  const currencies = Object.keys(byCurrency).sort();
   return { rows, summary: { value: total, invested, cash, dayPL: dayKnown ? dayPL : null, dayPct: dayKnown && prev > 0 ? dayPL / prev * 100 : null,
            unrealized: rows.length && unpriced < rows.length ? unrealized : null, unrealizedPct: costPriced > 0 ? unrealized / costPriced * 100 : null,
            cost: book.positions.reduce((s, p) => s + p.cost, 0), realizedYTD: ytd, realizedYTDst: st, realizedYTDlt: lt,
-           realizedAll: all, dividendsYTD: divYtd, unpriced, positions: rows.length } };
+           realizedAll: all, dividendsYTD: divYtd, unpriced, positions: rows.length,
+           currencies, mixedCurrencies: currencies.length > 1, byCurrency } };
 }
 /** The sortable columns of the positions table: id -> {label, value(row), text?}. */
 export const POSITION_COLUMNS = [
@@ -667,12 +698,15 @@ export function avgCostLine(pos, last, fmt = v => String(v)){
   const pct = fin(last) && pos.avgCost > 0 ? (last - pos.avgCost) / pos.avgCost * 100 : null;
   return { price: pos.avgCost, title: `Avg cost ${fmt(pos.avgCost)}` + (pct != null ? ` · ${signedPct(pct)}` : "") };
 }
-/** A money amount: "$1,234.56", "-$12.00", "+$3.10" with `sign`. `fmt` groups the digits. */
-export function money(v, { sign = false, fmt = (x, d) => x.toFixed(d), digits = 2 } = {}){
+/** A money amount: "$1,234.56", "-$12.00", "+$3.10" with `sign`. `fmt` groups the digits.
+    `currency`: a code ("INR" -> ₹, "USD" -> $), a symbol itself, or "" for no symbol (a total
+    that mixes currencies); absent keeps the original "$". */
+export function money(v, { sign = false, fmt = (x, d) => x.toFixed(d), digits = 2, currency = undefined } = {}){
   if(!fin(v)) return "—";
   const a = Math.abs(v), r = fmt(a, digits);
   const zero = Number(a.toFixed(digits)) === 0;
-  return (v < 0 && !zero ? "-" : sign && v > 0 && !zero ? "+" : "") + "$" + r;
+  const sym = currency === undefined ? "$" : CURRENCY_SYMBOLS[currency] ?? currency;
+  return (v < 0 && !zero ? "-" : sign && v > 0 && !zero ? "+" : "") + sym + r;
 }
 /** The legend's line for a held symbol: {lead: "Position 13 sh · avg 96.97 ·", pl: "P/L +$169.40
     (+13.4%)", cls: "up" | "down" | "", text: the whole line}, or null. */
@@ -681,7 +715,7 @@ export function positionReadout(pos, last, { fmt = (x, d) => x.toFixed(d), prec 
   const lead = `Position ${trimNum(pos.shares, 4)} sh · avg ${fmt(pos.avgCost, prec)}`;
   if(!fin(last)) return { lead, pl: "", cls: "", text: lead };
   const v = pos.shares * last - pos.cost, pct = pos.cost > 0 ? v / pos.cost * 100 : null;
-  const pl = `P/L ${money(v, { sign: true, fmt })} (${signedPct(pct)})`;
+  const pl = `P/L ${money(v, { sign: true, fmt, currency: pos.sym ? currencyOfSymbol(pos.sym).code : undefined })} (${signedPct(pct)})`;
   const r = Number(Math.abs(v).toFixed(2));
   return { lead: lead + " ·", pl, cls: r === 0 ? "" : v > 0 ? "up" : "down", text: `${lead} · ${pl}` };
 }
@@ -728,7 +762,7 @@ export function guessMapping(headers){
 }
 /** A mapping's signature (the header names, lower case), to remember it per file layout. */
 export const headerSig = headers => (headers || []).map(x => String(x || "").trim().toLowerCase()).join("|");
-/** A number from CSV text: "$1,234.56", "1,000" (thousands), "(12.00)" (negative), "-3",
+/** A number from CSV text: "$1,234.56", "₹1,23,456.78" / "Rs 500" / "500 INR", "1,000" (thousands), "(12.00)" (negative), "-3",
     "1.234,56" and "1.234.567" (dots grouping, a decimal comma), "0,125" and "12,5" (a decimal
     comma), "12 %" -> 12. null for an empty or unreadable cell.
     Fix round 1: "1,000" and "1.000" each read two ways; the US reading wins (the owner's brokers
@@ -740,7 +774,7 @@ export function parseNumber(s){
   if(!t || t === "-" || t === "--") return null;
   let neg = false;
   if(/^\(.*\)$/.test(t)){ neg = true; t = t.slice(1, -1); }
-  t = t.replace(/[$€£¥\s%]|USD|EUR|GBP/gi, "");
+  t = t.replace(/[$€£¥₹\s%]|USD|EUR|GBP|INR|Rs\.?/gi, "");   // ₹ / Rs / INR amounts (Indian brokers) as $ / USD
   if(/^[-+]/.test(t)){ neg = neg !== (t[0] === "-"); t = t.slice(1); }
   if(/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, "");                  // 1,000  1,234,567.89
   else if(/^\d{1,3}(\.\d{3})+,\d+$/.test(t) || /^[1-9]\d{0,2}(\.\d{3}){2,}$/.test(t))

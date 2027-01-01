@@ -53,6 +53,9 @@ export const CONNECT_MS = 10000;
 export const RETRY_STEPS = Object.freeze([2000, 5000, 15000, 30000, 60000]);
 /** A socket that has delivered for this long ends the run of failures (the next one waits RETRY_STEPS[0] again). */
 export const HEALTHY_MS = 60000;
+/** A tick stamped further than this ahead of this computer's clock is not taken (a bad / spoofed
+    timestamp would open bars in the future and hold the forming bar there). */
+export const TICK_FUTURE_MS = 5 * 60000;
 /** Two sockets are never opened closer together than this (a fast hide / show, symbol toggling). */
 export const OPEN_GAP_MS = 1000;
 /** Fix round 1: a pair that just came on the chart is asked for once it stayed there this long, so a quick pass
@@ -101,7 +104,7 @@ export function isoSeconds(s){
     {kind: "tick", product, price, ts (s, the trade's), seq} | {kind: "heartbeat", product, ts} |
     {kind: "subscribed", products (the ticker channel's)} | {kind: "unlisted", product, reason} |
     {kind: "error", message, reason} | {kind: "other", type} | {kind: "bad"} (not JSON, or a ticker without a price). */
-export function parseMessage(data){
+export function parseMessage(data, nowMs = Date.now()){
   let m;
   try{ m = typeof data === "string" ? JSON.parse(data) : null; }catch(e){ return { kind: "bad" }; }
   if(!m || typeof m !== "object") return { kind: "bad" };
@@ -109,6 +112,7 @@ export function parseMessage(data){
     case "ticker": {
       const price = Number(m.price), ts = isoSeconds(m.time);
       if(!(price > 0) || !fin(price) || !fin(ts) || typeof m.product_id !== "string") return { kind: "bad" };
+      if(fin(nowMs) && ts * 1000 > nowMs + TICK_FUTURE_MS) return { kind: "bad" };   // far-future stamp: not a trade yet
       return { kind: "tick", product: K(m.product_id), price, ts, seq: fin(m.sequence) ? m.sequence : null };
     }
     case "heartbeat": return { kind: "heartbeat", product: K(m.product_id), ts: isoSeconds(m.time) };

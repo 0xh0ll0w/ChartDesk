@@ -677,7 +677,7 @@ def read_edition(root):
     try:
         with open(os.path.join(root, EDITION_FILE), encoding="utf-8") as f:
             value = f.read(64).strip().lower()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return "owner"
     return "guest" if value == "guest" else "owner"
 

@@ -95,6 +95,15 @@ def main(argv=None):
                          "each request names (and refuse requests without one), never the real "
                          "Desktop or Start menu")
     args = ap.parse_args(argv)
+    # Audit fixes: clear CLI errors instead of tracebacks / a useless 127.0.0.1:0 address.
+    if not 0 <= args.port <= 65535:
+        ap.error("--port must be between 0 and 65535")
+    if not (args.userdata or "").strip():
+        ap.error("--userdata must name a folder")
+    _root = os.path.realpath(HERE)
+    _data = os.path.realpath(args.userdata)
+    if _data == _root or _root.startswith(_data + os.sep):
+        ap.error("--userdata must not be the ChartDesk folder or a folder containing it")
     test = (os.environ.get("CHARTDESK_TEST_CRUMB") or "").strip().lower() or None
     if test is not None and test not in TEST_CRUMB_MODES:
         sys.exit(f"CHARTDESK_TEST_CRUMB must be one of: {', '.join(TEST_CRUMB_MODES)}")
@@ -113,6 +122,7 @@ def main(argv=None):
         text, unavailable = bind_failure_message(args.port, e, probe(args.port, connect_timeout=1.0))
         print(text, file=sys.stderr, flush=True)
         sys.exit(EXIT_PORT_UNAVAILABLE if unavailable else 1)
+    args.port = httpd.server_address[1]      # audit fix: --port 0 prints the real bound port
     print(f"ChartDesk running at {app_url(args.port)}  "
           f"(server {VERSION}, edition {httpd.app.edition}, HTTP client {httpd.app.client.name})",
           flush=True)

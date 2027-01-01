@@ -1968,7 +1968,7 @@ class LiveHandler(unittest.TestCase):
             lm = r.getheader("Last-Modified")
             seq = [("GET", "/", {}, 200), ("GET", "/js/main.js", {"If-Modified-Since": lm}, 304),
                    ("HEAD", "/index.html", {}, 200), ("GET", "/nope.js", {}, 404),
-                   ("GET", "/tests", {}, 301), ("GET", "/tests/", {}, 404), ("GET", "/js/", {}, 404),
+                   ("GET", "/tests", {}, 404), ("GET", "/tests/", {}, 404),  # audit fix: static allowlist ("GET", "/js/", {}, 404),
                    ("GET", "/.git/config", {}, 404), ("POST", "/index.html", {}, 405),
                    ("GET", "/api/health", {}, 200), ("GET", "/api/nosuch", {}, 404),
                    ("GET", "/api/chart?symbol=a%20b&interval=1d&range=1y", {}, 400),
@@ -2848,7 +2848,7 @@ class LiveStore(unittest.TestCase):
             os.mkdir(sibling)
             with open(os.path.join(sibling, "index.html"), "w") as f:
                 f.write("public")
-            self.assertEqual(get("/mydata-public/"), (200, b"public"))
+            self.assertEqual(get("/mydata-public/")[0], 404)  # audit fix: not in static allowlist
             if os.name == "posix":
                 linked = os.path.join(root, "linked")
                 os.mkdir(linked)
@@ -3301,7 +3301,7 @@ class AccessUnits(unittest.TestCase):
         self.assertFalse(sguards.static_path_allowed("/js/userdata/x.json"))
         self.assertFalse(sguards.static_path_allowed("/userdata/access-token"))
         self.assertTrue(sguards.static_path_allowed("/js/userdata.js"))
-        self.assertTrue(sguards.static_path_allowed("/server/api.py"))
+        self.assertFalse(sguards.static_path_allowed("/server/api.py"))  # audit fix: allowlist
 
     def test_deeply_nested_json_is_a_400(self):
         with self.assertRaises(sst.StoreError) as cm:
@@ -3445,6 +3445,52 @@ class LiveAccess(unittest.TestCase):
         self.assertEqual((r.status, json.loads(b)["error"]), (400, "bad_request"), b)
         r, b = self.req("PUT", "/api/keys/fred", h, b"[" * 100000)
         self.assertIn(r.status, (400, 413), b)
+
+
+class AuditFixes2027(unittest.TestCase):
+    """Regression tests for the 2027-01-01 deep-check fixes (Sonu: "if found anything fix it")."""
+
+    def test_static_allowlist_blocks_source_and_dropped_files(self):
+        for path in ("/server/api.py", "/tests/server_test.py", "/launch/launch.py",
+                     "/backup-with-keys.json", "/docs/Whats-new-2.1.md", "/images/x.png",
+                     "/README.md", "/edition.txt"):
+            self.assertFalse(srv.static_path_allowed(path), path)
+        for path in ("/", "/index.html", "/offline.html", "/sw.js", "/manifest.webmanifest",
+                     "/css/tokens.css", "/js/main.js", "/vendor/x.js", "/icons/a.png",
+                     "/tests/indicators.html"):
+            self.assertTrue(srv.static_path_allowed(path), path)
+
+    def test_proof_ok_rejects_non_ascii_without_crashing(self):
+        self.assertFalse(sacc.proof_ok("t" * 64, "a" * 32, "é" * 64))
+        self.assertFalse(sacc.proof_ok("t" * 64, "a" * 32, None))
+
+    def test_redirect_allowlist(self):
+        self.assertTrue(sup.redirect_allowed("https://query1.finance.yahoo.com/x",
+                                             "https://fc.yahoo.com/"))
+        self.assertFalse(sup.redirect_allowed("http://127.0.0.1:9999/x",
+                                              "https://query1.finance.yahoo.com/"))
+        self.assertFalse(sup.redirect_allowed("https://evil.example/x",
+                                              "https://query1.finance.yahoo.com/"))
+
+    def test_corrupt_keys_shape_quarantined_not_500(self):
+        d = scratch_dir()
+        with open(os.path.join(d, "keys.json"), "w") as f:
+            f.write('{"providers": {"telegram": "x"}}')
+        ks = skeys.KeyStore(d, FakeClient(key_route))
+        self.assertEqual([p["id"] for p in ks.public()["providers"]], ["telegram", "fred"])
+        self.assertTrue(any(n.startswith("keys.unreadable-") for n in os.listdir(d)))
+
+    def test_deeply_nested_userdata_quarantined(self):
+        d = scratch_dir()
+        with open(os.path.join(d, "userdata.json"), "w") as f:
+            f.write("[" * 20000 + "]" * 20000)
+        store = srv.UserDataStore(d) if hasattr(srv, "UserDataStore") else None
+        if store is None:
+            from server import storage as sstorage
+            store = sstorage.UserDataStore(d)
+        data, _etag, rec = store.read()
+        self.assertIsNone(data)
+        self.assertIsNotNone(rec)
 
 
 if __name__ == "__main__":

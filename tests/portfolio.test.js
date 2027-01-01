@@ -10,7 +10,7 @@ import { buildBook, portfolioView, dayChangeOf, txErrors, normTx, sortTxs, cashO
          annualised, equityCurve, tradeItems, tradeTip, avgCostLine, positionReadout, money, signedPct, trimNum, parseCsv,
          guessMapping, headerSig, parseNumber, parseDateText, guessDateFormat, actionOf, mapRows, txKey, markDuplicates,
          rememberMapping, newId, isDay, ALLOC_VIEWS, TX_SYMBOL_RE, MAPPINGS_MAX, POSITION_COLUMNS, SORT_IDS,
-         cleanAccountName, sameAccount, ACCOUNT_NAME_MAX } from "../js/portfolio-model.js";
+         cleanAccountName, sameAccount, ACCOUNT_NAME_MAX, currencyOfSymbol } from "../js/portfolio-model.js";
 import { KIND_ORDER, KIND_TEXT, markSide, markShape, markColorKey, groupMarks, placeOnBars, tipLines, thinned, TRADE_TIP_MAX } from "../js/events.js";
 import { createChartView, posLineOptions, createEquityChart, equitySeriesSpecs } from "../js/chart.js";
 import { syncHoldingsList, deleteList, duplicateList, renameList, needsSeed } from "../js/watchlists-model.js";
@@ -318,6 +318,8 @@ export default function(t){
     a.eq(JSON.stringify(guessMapping(["Trade Date", "Type", "Ticker", "Shares", "Unit Price", "Fees & Commissions", "Net Amount", "Account"])),
          JSON.stringify({ date: 0, symbol: 2, action: 1, qty: 3, price: 4, fees: 5, amount: 6, account: 7, note: -1 }));
     a.eq(headerSig(["A ", "b"]), "a|b");
+    a.eq(parseNumber("₹1,23,456.78"), 123456.78, "rupees, Indian grouping"); a.eq(parseNumber("Rs 500"), 500);
+    a.eq(parseNumber("Rs. 1,000"), 1000); a.eq(parseNumber("500 INR"), 500); a.eq(parseNumber("(₹250.50)"), -250.5);
     a.eq(parseNumber("$1,234.56"), 1234.56); a.eq(parseNumber("(12.00)"), -12); a.eq(parseNumber("-3"), -3); a.eq(parseNumber("1.234,56"), 1234.56);
     a.eq(parseNumber("12,5"), 12.5); a.eq(parseNumber(""), null); a.eq(parseNumber("--"), null); a.eq(parseNumber("abc"), null); a.eq(parseNumber("+0.5 USD"), 0.5);
     a.eq(parseDateText("2026-03-02"), "2026-03-02"); a.eq(parseDateText("2026-03-02T15:30:00Z"), "2026-03-02"); a.eq(parseDateText("20260302"), "2026-03-02");
@@ -382,6 +384,25 @@ export default function(t){
     a.eq(lines.length, TRADE_TIP_MAX + 1); a.eq(lines[lines.length - 1].main, "+2 more buys in the Portfolio tab");
     a.eq(money(-1234.5, { fmt: (x, d) => x.toFixed(d) }), "-$1234.50"); a.eq(money(0.004, { sign: true }), "$0.00"); a.eq(signedPct(-0.04), "0.0%");
     a.eq(trimNum(1 / 3), "0.333333"); a.eq(trimNum(13.0000000001), "13");
+  });
+
+  t.test("currency from the symbol suffix: .NS/.BO are rupees, totals segregated and mixed flagged, never a mixed $ sum", a => {
+    a.eq(currencyOfSymbol("RELIANCE.NS").code, "INR"); a.eq(currencyOfSymbol("RELIANCE.BO").symbol, "₹");
+    a.eq(currencyOfSymbol("AAPL").code, "USD"); a.eq(currencyOfSymbol("reliance.ns").code, "INR");
+    a.eq(money(1234.5, { currency: "INR" }), "₹1234.50"); a.eq(money(-5, { currency: "INR", sign: true }), "-₹5.00");
+    a.eq(money(5, { currency: "" }), "5.00", "no symbol for a mixed total"); a.eq(money(5), "$5.00", "default unchanged");
+    const book = buildBook([
+      { id: "1", date: "2026-01-02", symbol: "RELIANCE.NS", type: "buy", qty: 10, price: 100, fees: 0, account: "" },
+      { id: "2", date: "2026-01-02", symbol: "AAPL", type: "buy", qty: 2, price: 50, fees: 0, account: "" }]);
+    const v = portfolioView(book, sym => ({ price: sym === "AAPL" ? 60 : 110, chg: 0 }), { year: "2026" });
+    a.eq(v.rows.find(r => r.sym === "RELIANCE.NS").currency, "INR");
+    a.eq(v.summary.mixedCurrencies, true); a.eq(v.summary.currencies.join(), "INR,USD");
+    a.eq(v.summary.byCurrency.INR.invested, 1100); a.eq(v.summary.byCurrency.USD.invested, 120);
+    a.eq(v.summary.byCurrency.INR.unrealized, 100); a.eq(v.summary.byCurrency.USD.unrealized, 20);
+    const only = portfolioView(buildBook([{ id: "1", date: "2026-01-02", symbol: "TCS.BO", type: "buy", qty: 1, price: 10, fees: 0, account: "" }]),
+                               () => ({ price: 12, chg: 0 }), { year: "2026" });
+    a.eq(only.summary.mixedCurrencies, false); a.eq(only.summary.currencies.join(), "INR");
+    a.ok(positionReadout({ sym: "RELIANCE.NS", shares: 10, cost: 1000, avgCost: 100 }, 110).pl.includes("₹"), "legend P/L in rupees");
   });
 
   t.test("item 28 chart view: the average-cost line and the arrows on the held symbol's bars only (fake library)", a => {

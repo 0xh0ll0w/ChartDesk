@@ -25,6 +25,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 
@@ -41,6 +42,26 @@ READ_TIMEOUT = 8.0      # below the browser's 12 s, so a hung Yahoo comes back a
 # an idle one after some minutes, without telling either side) fails the next request at once. That
 # request is sent once more, on a fresh connection, when it failed within this long (s).
 RESEND_WITHIN = 2.0
+MAX_BODY = 32 * 1024 * 1024     # audit fix: hard cap on any upstream body (decompressed too)
+# Redirects may only stay on the providers' own https hosts (audit fix: no redirect to
+# loopback/LAN/metadata or arbitrary hosts). Telegram/FRED-key URLs never redirect at all.
+REDIRECT_HOSTS = frozenset({
+    "query1.finance.yahoo.com", "query2.finance.yahoo.com", "fc.yahoo.com",
+    "finance.yahoo.com", "fred.stlouisfed.org", "api.stlouisfed.org",
+    "api.telegram.org",
+})
+_SECRET_URL = re.compile(r"[?&]api_key=|api\.telegram\.org/bot", re.I)
+
+
+def redirect_allowed(url, original=None):
+    try:
+        u = urllib.parse.urlsplit(url)
+        o = urllib.parse.urlsplit(original) if original else None
+    except ValueError:
+        return False
+    if o and (u.scheme, u.hostname, u.port) == (o.scheme, o.hostname, o.port):
+        return True                      # same provider origin (also the tests' fake upstream)
+    return u.scheme == "https" and (u.hostname or "").lower() in REDIRECT_HOSTS
 
 
 class UpstreamError(Exception):
@@ -92,6 +113,7 @@ class RequestsClient:
         self._dropped = requests.ConnectionError
         self.timeout = timeout
         self.session = requests.Session()
+        self.session.trust_env = False   # audit fix: proxy/CA env must not reroute keys silently
         adapter = HTTPAdapter(pool_connections=4, pool_maxsize=16, max_retries=0)
         self.session.mount("https://", adapter)
         self.session.mount("http://", adapter)
@@ -104,8 +126,25 @@ class RequestsClient:
         t0 = time.monotonic()
 
         def send():
-            return self.session.get(url, headers=headers, timeout=(CONNECT_TIMEOUT, timeout or self.timeout),
-                                    allow_redirects=not _API_KEY_QUERY.search(url))
+            # Manual redirects (audit fix): each hop must stay on an allowlisted https host,
+            # and secret-bearing URLs (api_key / Telegram bot token) never redirect.
+            current, hops = url, 0
+            while True:
+                r = self.session.get(current, headers=headers,
+                                     timeout=(CONNECT_TIMEOUT, timeout or self.timeout),
+                                     allow_redirects=False, stream=True)
+                if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("Location"):
+                    nxt = urllib.parse.urljoin(current, r.headers["Location"])
+                    r.close()
+                    hops += 1
+                    if _SECRET_URL.search(current):
+                        return r            # never follow with a secret; caller sees the 3xx
+                    if hops > 5 or not redirect_allowed(nxt, current):
+                        r.close()
+                        raise UpstreamError("upstream redirect refused")
+                    current = nxt
+                    continue
+                return r
         try:
             try:
                 r = send()
@@ -113,7 +152,14 @@ class RequestsClient:
                 if not connection_dropped(e) or time.monotonic() - t0 > RESEND_WITHIN:
                     raise
                 r = send()
-            body = r.content
+            chunks, total = [], 0
+            for chunk in r.iter_content(65536):
+                total += len(chunk)
+                if total > MAX_BODY:
+                    r.close()
+                    raise UpstreamError("upstream response too large")
+                chunks.append(chunk)
+            body = b"".join(chunks)
         except self._exc as e:
             raise UpstreamError(describe(e)) from None
         return Response(r.status_code, body, {k.lower(): v for k, v in r.headers.items()})
@@ -123,9 +169,10 @@ class RequestsClient:
 
 
 class ProviderRedirects(urllib.request.HTTPRedirectHandler):
-    """Keep API-key requests at the configured endpoint, including connection tests."""
+    """Keep secret-bearing requests at the configured endpoint; other redirects may only stay
+    on allowlisted https provider hosts (audit fix)."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if _API_KEY_QUERY.search(req.full_url):
+        if _SECRET_URL.search(req.full_url) or not redirect_allowed(newurl, req.full_url):
             return None
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -138,7 +185,10 @@ class UrllibClient:
         self.jar = http.cookiejar.CookieJar()
         # HTTPCookieProcessor runs before HTTPErrorProcessor, so cookies set on a 404
         # (fc.yahoo.com answers 404 and sets the session cookie) are kept too.
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), ProviderRedirects())
+        # ProxyHandler({}) = ignore HTTP(S)_PROXY env (audit fix, same as requests trust_env=False)
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                                  urllib.request.HTTPCookieProcessor(self.jar),
+                                                  ProviderRedirects())
 
     def get(self, url, accept="application/json", timeout=None, ua=None):
         req = urllib.request.Request(url, headers={
@@ -146,18 +196,21 @@ class UrllibClient:
         try:
             try:
                 with self.opener.open(req, timeout=timeout or self.timeout) as r:
-                    status, headers, body = r.status, r.headers, r.read()
+                    status, headers, body = r.status, r.headers, r.read(MAX_BODY + 1)
             except urllib.error.HTTPError as e:      # a 4xx/5xx is an answer, not a failure
                 status, headers = e.code, e.headers
                 try:
-                    body = e.read()
+                    body = e.read(MAX_BODY + 1)
                 finally:
                     e.close()
+            if len(body) > MAX_BODY:
+                raise UpstreamError("upstream response too large")
             enc = (headers.get("Content-Encoding") or "").strip().lower()
-            if enc == "gzip":
-                body = gzip.decompress(body)
-            elif enc == "deflate":
-                body = zlib.decompress(body)
+            if enc in ("gzip", "deflate"):
+                d = zlib.decompressobj(31 if enc == "gzip" else 15)
+                body = d.decompress(body, MAX_BODY + 1)
+                if len(body) > MAX_BODY or d.unconsumed_tail:
+                    raise UpstreamError("upstream response too large")
         except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError,
                 EOFError, zlib.error) as e:
             raise UpstreamError(describe(e)) from None

@@ -114,14 +114,28 @@ class KeyStore:
     def _load_locked(self):
         try:
             with open(self.path, "rb") as f:
-                data = f.read()
+                data = f.read(262145)
         except FileNotFoundError:
             return {"version": 1, "providers": {}}
         try:
+            if len(data) > 262144:
+                raise ValueError("file too large")
             obj = json.loads(data.decode("utf-8"))
             if not isinstance(obj, dict) or not isinstance(obj.get("providers"), dict):
                 raise ValueError("bad shape")
-        except (ValueError, UnicodeDecodeError):
+            # Audit fix: validate nested shapes too, else public()/secrets() 500 forever.
+            for _pid, _entry in obj["providers"].items():
+                if not isinstance(_entry, dict):
+                    raise ValueError("bad provider entry")
+                _fields = _entry.get("fields")
+                if _fields is not None and (not isinstance(_fields, dict) or
+                        not all(isinstance(k, str) and isinstance(v, str)
+                                for k, v in _fields.items())):
+                    raise ValueError("bad provider fields")
+                _test = _entry.get("test")
+                if _test is not None and not isinstance(_test, dict):
+                    raise ValueError("bad provider test")
+        except (ValueError, UnicodeDecodeError, RecursionError):
             # never delete it (it holds the user's keys): move it aside next to keys.json
             aside = os.path.join(self.dir, "keys.unreadable-%d.json" % int(self.clock()))
             os.replace(self.path, aside)
